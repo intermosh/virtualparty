@@ -1,0 +1,20 @@
+{
+  "actions": [
+    {
+      "id": "dance",
+      "trigger": "rightclick",
+      "frames": ["dance_a", "dance_b"],
+      "durationMs": 3000,
+      "label": "Bailar",
+      "emoji": "💃"
+    },
+    {
+      "id": "wave",
+      "trigger": "key:w",
+      "frames": ["wave_a", "wave_b"],
+      "durationMs": 1500,
+      "label": "Saludar",
+      "emoji": "👋"
+    }
+  ]
+}

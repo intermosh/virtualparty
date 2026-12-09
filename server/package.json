@@ -1,0 +1,18 @@
+{
+  "name": "ciberdelia-server",
+  "version": "0.9.9",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node ../tools/smoke-stage1.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "description": "Ciberdelia — servidor v2 (estáticos + API + WebSocket)",
+  "dependencies": {
+    "ws": "^8.23.0"
+  },
+  "type": "module"
+}

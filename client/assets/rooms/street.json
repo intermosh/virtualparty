@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "street",
+  "name": "La Calle",
+  "surfaces": [],
+  "theme": {
+    "floorSprite": "floor_asphalt",
+    "floorColor": "#17171f",
+    "wallColor": "#101020",
+    "ambientTint": "#33224a",
+    "ambientStrength": 0.42
+  },
+  "tiles": [],
+  "decoration": [
+    {
+      "x": 4,
+      "y": 5,
+      "spriteId": "boleteria"
+    },
+    {
+      "x": 3,
+      "y": 0,
+      "spriteId": "neon_onair"
+    },
+    {
+      "x": 5,
+      "y": 0,
+      "spriteId": "neon_live"
+    },
+    {
+      "x": 5,
+      "y": 0,
+      "spriteId": "plant"
+    },
+    {
+      "x": 13,
+      "y": 2,
+      "spriteId": "plant"
+    },
+    {
+      "x": 16,
+      "y": 3,
+      "spriteId": "plant"
+    },
+    {
+      "x": 17,
+      "y": 6,
+      "spriteId": "plant"
+    },
+    {
+      "x": 9,
+      "y": 0,
+      "spriteId": "objeto_5"
+    },
+    {
+      "x": 5,
+      "y": 9,
+      "spriteId": "cartel_tickets"
+    },
+    {
+      "x": 5,
+      "y": 7,
+      "spriteId": "objeto_6"
+    },
+    {
+      "x": 14,
+      "y": 0,
+      "spriteId": "objeto_7"
+    }
+  ],
+  "spawns": [
+    {
+      "x": 9,
+      "y": 8
+    }
+  ]
+}

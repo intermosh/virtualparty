@@ -1,0 +1,636 @@
+{
+  "schemaVersion": 1,
+  "fields": {
+    "capacity.venue": {
+      "type": "integer",
+      "min": 1,
+      "max": 150,
+      "default": 150,
+      "group": "Capacidad",
+      "label": "Cupo del salón",
+      "hint": "Efectivo desde la etapa 4 (cola). Tope duro: 150 (HARD_MAX_VENUE). Si el salón está lleno, el código NO se consume."
+    },
+    "capacity.street": {
+      "type": "integer",
+      "min": 1,
+      "max": 300,
+      "default": 300,
+      "group": "Capacidad",
+      "label": "Cupo de la calle",
+      "hint": "Tope duro: 300 (HARD_MAX_STREET)."
+    },
+    "session.graceMs": {
+      "type": "integer",
+      "min": 1000,
+      "max": 120000,
+      "step": 1000,
+      "default": 30000,
+      "group": "Sesión",
+      "label": "Gracia de desconexión (ms)",
+      "hint": "El refresh dentro de esta ventana no hace que los demás vean leave/join."
+    },
+    "session.ttlMs": {
+      "type": "integer",
+      "min": 60000,
+      "max": 604800000,
+      "step": 3600000,
+      "default": 43200000,
+      "group": "Sesión",
+      "label": "Vida de la sesión (ms)",
+      "hint": "Pasado este lapso sin verse, la sesión se descarta. Default: 12 h."
+    },
+    "names.minLength": {
+      "type": "integer",
+      "min": 1,
+      "max": 32,
+      "default": 2,
+      "group": "Nombres",
+      "label": "Largo mínimo"
+    },
+    "names.maxLength": {
+      "type": "integer",
+      "min": 2,
+      "max": 32,
+      "default": 16,
+      "group": "Nombres",
+      "label": "Largo máximo"
+    },
+    "names.blocklist": {
+      "type": "stringList",
+      "default": [],
+      "group": "Nombres",
+      "label": "Lista de bloqueo",
+      "hint": "Una palabra por línea. El chequeo es por subcadena sin distinguir mayúsculas."
+    },
+    "rooms.venue.grid.cols": {
+      "type": "integer",
+      "min": 8,
+      "max": 48,
+      "default": 24,
+      "group": "Salón",
+      "label": "Columnas del salón",
+      "structural": true,
+      "hint": "Achicar recorta la sala en vivo; lo fuera de rango se ignora (no se borra)."
+    },
+    "rooms.venue.grid.rows": {
+      "type": "integer",
+      "min": 6,
+      "max": 36,
+      "default": 20,
+      "group": "Salón",
+      "label": "Filas del salón",
+      "structural": true,
+      "hint": "Achicar recorta la sala en vivo; lo fuera de rango se ignora (no se borra)."
+    },
+    "rooms.venue.name": {
+      "type": "string",
+      "maxLength": 48,
+      "default": "Sala Principal",
+      "group": "Salón",
+      "label": "Nombre de la sala"
+    },
+    "rooms.street.grid.cols": {
+      "type": "integer",
+      "min": 8,
+      "max": 48,
+      "default": 18,
+      "group": "Calle",
+      "label": "Columnas de la calle",
+      "structural": true,
+      "hint": "Achicar recorta la sala en vivo; lo fuera de rango se ignora (no se borra)."
+    },
+    "rooms.street.grid.rows": {
+      "type": "integer",
+      "min": 6,
+      "max": 36,
+      "default": 12,
+      "group": "Calle",
+      "label": "Filas de la calle",
+      "structural": true,
+      "hint": "Achicar recorta la sala en vivo; lo fuera de rango se ignora (no se borra)."
+    },
+    "rooms.street.name": {
+      "type": "string",
+      "maxLength": 48,
+      "default": "La Calle",
+      "group": "Calle",
+      "label": "Nombre de la calle"
+    },
+    "camera.zoomDefault": {
+      "type": "number",
+      "min": 0.5,
+      "max": 4,
+      "step": 0.25,
+      "default": 2,
+      "group": "Cámara",
+      "label": "Zoom por defecto"
+    },
+    "camera.zoomMin": {
+      "type": "number",
+      "min": 0.5,
+      "max": 6,
+      "step": 0.25,
+      "default": 1,
+      "group": "Cámara",
+      "label": "Zoom mínimo"
+    },
+    "camera.zoomMax": {
+      "type": "number",
+      "min": 0.5,
+      "max": 6,
+      "step": 0.25,
+      "default": 4,
+      "group": "Cámara",
+      "label": "Zoom máximo"
+    },
+    "camera.zoomStep": {
+      "type": "number",
+      "min": 0.05,
+      "max": 1,
+      "step": 0.05,
+      "default": 0.25,
+      "group": "Cámara",
+      "label": "Paso de zoom"
+    },
+    "camera.followLerp": {
+      "type": "number",
+      "min": 0.5,
+      "max": 20,
+      "step": 0.5,
+      "default": 8,
+      "group": "Cámara",
+      "label": "Suavidad de seguimiento",
+      "hint": "Mayor = más pegada al avatar (cámara que sigue)."
+    },
+    "camera.edgeMarginTiles": {
+      "type": "number",
+      "min": 0,
+      "max": 6,
+      "step": 0.5,
+      "default": 1,
+      "group": "Cámara",
+      "label": "Margen de bordes (tiles)"
+    },
+    "performance.targetFps": {
+      "type": "integer",
+      "min": 30,
+      "max": 120,
+      "default": 60,
+      "group": "Rendimiento",
+      "label": "FPS objetivo",
+      "hint": "El render se pausa con la pestaña oculta."
+    },
+    "performance.dprMax": {
+      "type": "number",
+      "min": 1,
+      "max": 3,
+      "step": 0.5,
+      "default": 2,
+      "group": "Rendimiento",
+      "label": "DPR máximo",
+      "hint": "Limitar evita resoluciones gigantes en pantallas retina densas."
+    },
+    "movement.tilesPerSecond": {
+      "type": "number",
+      "min": 0.5,
+      "max": 10,
+      "group": "Movimiento",
+      "label": "Velocidad (tiles/segundo)",
+      "hint": "Velocidad de caminata. Los clientes interpolan; el servidor es autoridad."
+    },
+    "movement.maxPathLength": {
+      "type": "integer",
+      "min": 4,
+      "max": 200,
+      "group": "Movimiento",
+      "label": "Largo máximo de camino",
+      "hint": "Caminos A* más largos se rechazan (move_too_far)."
+    },
+    "network.tickMs": {
+      "type": "integer",
+      "min": 20,
+      "max": 1000,
+      "group": "Red",
+      "label": "Batching (ms)",
+      "hint": "Ventana de batch para eventos de presencia (user.joined/user.left). Los caminos van inmediatos."
+    },
+    "network.interestRadiusTiles": {
+      "type": "integer",
+      "min": 0,
+      "max": 64,
+      "group": "Red",
+      "label": "Radio de interés (tiles)",
+      "hint": "0 = toda la sala recibe todo. N>0 filtra joined/left/path a un área alrededor del emisor (sin re-envío al salir del radio)."
+    },
+    "performance.nameLabels": {
+      "type": "enum",
+      "options": [
+        "near",
+        "all",
+        "none"
+      ],
+      "group": "Rendimiento",
+      "label": "Etiquetas de nombre",
+      "hint": "near: solo en radio · all: todos · none: sin etiquetas (excepto la propia)."
+    },
+    "performance.nameLabelRadiusTiles": {
+      "type": "integer",
+      "min": 1,
+      "max": 64,
+      "group": "Rendimiento",
+      "label": "Radio de etiquetas (tiles)",
+      "hint": "Con nameLabels=near, a partir de cuántos tiles se omite la etiqueta."
+    },
+    "rooms.street.crowd.count": {
+      "type": "integer",
+      "min": 0,
+      "max": 120,
+      "default": 18,
+      "group": "Calle",
+      "label": "Multitud NPC",
+      "hint": "Personas que esperan en la calle (se ven movimiento, no hablan). 0 = vacío."
+    },
+    "rooms.street.crowd.seed": {
+      "type": "integer",
+      "min": 0,
+      "max": 99999,
+      "default": 7,
+      "group": "Calle",
+      "label": "Semilla de la multitud",
+      "hint": "Cambia la distribución y el andar de la multitud NPC."
+    },
+    "rooms.street.crowd.reactToAudio": {
+      "type": "boolean",
+      "default": true,
+      "group": "Calle",
+      "label": "La multitud reacciona a la música",
+      "hint": "Si está encendido, la multitud NPC de la calle saluda y rebota más fuerte cuando suena el DJ."
+    },
+    "chat.radius": {
+      "type": "integer",
+      "min": 1,
+      "max": 12,
+      "default": 3,
+      "group": "Chat",
+      "label": "Radio de escucha (tiles)",
+      "hint": "Chebyshev: max(|dx|,|dy|). Los @mencionados escuchan igual fuera de rango."
+    },
+    "chat.ttlMs": {
+      "type": "integer",
+      "min": 1000,
+      "max": 30000,
+      "default": 5000,
+      "group": "Chat",
+      "label": "Vida de mensajes (ms)",
+      "hint": "Tiempo hasta que la línea se autodestruye del log y la burbuja del mundo."
+    },
+    "chat.maxLength": {
+      "type": "integer",
+      "min": 20,
+      "max": 1024,
+      "default": 140,
+      "group": "Chat",
+      "label": "Largo máximo de mensaje"
+    },
+    "chat.maxLines": {
+      "type": "integer",
+      "min": 1,
+      "max": 50,
+      "default": 12,
+      "group": "Chat",
+      "label": "Líneas visibles del log"
+    },
+    "chat.maxMentions": {
+      "type": "integer",
+      "min": 0,
+      "max": 5,
+      "default": 2,
+      "group": "Chat",
+      "label": "Menciones máximas por mensaje"
+    },
+    "rooms.street.chat": {
+      "type": "boolean",
+      "default": false,
+      "group": "Calle",
+      "label": "Chat en la calle",
+      "hint": "Si se apaga, la calle solo admite burbujas (recomendado para el evento)."
+    },
+    "rooms.street.bubbles": {
+      "type": "boolean",
+      "default": true,
+      "group": "Calle",
+      "label": "Burbujas en la calle"
+    },
+    "rooms.venue.chat": {
+      "type": "boolean",
+      "default": true,
+      "group": "Salón",
+      "label": "Chat en el salón",
+      "hint": "Apagarlo deja al salón solo con burbujas (evento especial). Aplica en vivo."
+    },
+    "rooms.venue.bubbles": {
+      "type": "boolean",
+      "default": true,
+      "group": "Salón",
+      "label": "Burbujas en el salón"
+    },
+    "rooms.venue.screen.enabled": {
+      "type": "boolean",
+      "default": true,
+      "group": "Pantalla",
+      "label": "Pantalla encendida",
+      "hint": "Apaga/prende la surface gigante del salón. Aplica en vivo para todos."
+    },
+    "rooms.venue.screen.youtubeId": {
+      "type": "string",
+      "maxLength": 64,
+      "default": "",
+      "group": "Pantalla",
+      "label": "Video de YouTube",
+      "hint": "Pegá el ID (11 caracteres) o la URL completa de YouTube; se normaliza al guardar. Vacío = pantalla apagada. Para directos elegí «En vivo» abajo."
+    },
+    "rooms.venue.screen.mode": {
+      "type": "enum",
+      "options": [
+        "live",
+        "sync"
+      ],
+      "default": "live",
+      "group": "Pantalla",
+      "label": "Tipo de contenido",
+      "hint": "live = el link es un DIRECTO: nadie pasa start, todos caen en el borde en vivo (YouTube alinea a todos, aunque entren tarde). sync = el link es un video PROGRAMADO/grabado (ej. un show): todos arrancan en el mismo punto del video (start = ahora − cuándo lo pegaste). Aplica en vivo."
+    },
+    "rooms.venue.screen.volume": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 80,
+      "group": "Pantalla",
+      "label": "Volumen (0–100)",
+      "hint": "Se aplica en vivo. Se pisa por audio.screenWhenTrackPlaying con pista del DJ sonando (o audio.street.screenAudio en la calle)."
+    },
+    "rooms.venue.screen.renderWidth": {
+      "type": "integer",
+      "min": 320,
+      "max": 1280,
+      "step": 16,
+      "default": 640,
+      "group": "Pantalla",
+      "label": "Resolución del iframe (px)",
+      "hint": "Menos resolución = menos datos por espectador. 640 es suficiente para la pared."
+    },
+    "rooms.venue.screen.mobile": {
+      "type": "enum",
+      "options": [
+        "tap-to-load",
+        "auto"
+      ],
+      "default": "tap-to-load",
+      "group": "Pantalla",
+      "label": "En móviles",
+      "hint": "tap-to-load = el visitante toca para cargar (ahorra datos y esquiva el bloqueo de autoplay); auto = carga sola."
+    },
+    "rooms.venue.screen.offsetTiles": {
+      "type": "number",
+      "min": 0,
+      "max": 47,
+      "default": 5,
+      "group": "Pantalla",
+      "label": "Posición en el muro (tiles)",
+      "structural": true,
+      "hint": "Dónde arranca el borde izquierdo de la pantalla sobre la pared norte (admite medios tiles). Si no entra completa, se recorta el offset solo. ◼ geometría.",
+      "step": 0.5
+    },
+    "rooms.venue.screen.scalePct": {
+      "type": "integer",
+      "min": 10,
+      "max": 100,
+      "step": 1,
+      "default": 100,
+      "group": "Pantalla",
+      "label": "Tamaño (%) — 100 = 3× el muro",
+      "structural": true,
+      "hint": "Alto de la pantalla como % de 3× el muro de fondo (100 = gigante, sobresale por encima del muro; el video siempre 16:9 y apoyado en el piso). ◼ geometría."
+    },
+    "audio.maxUploadMb": {
+      "type": "integer",
+      "min": 1,
+      "max": 250,
+      "default": 60,
+      "group": "Audio",
+      "label": "Máx. subida de audio clásico (MB)",
+      "hint": "Límite de POST /upload para MP3/WAV/… (solo si audio.upload.legacyAudioEnabled está encendido). Los módulos tracker usan audio.upload.maxModuleMb."
+    },
+    "audio.syncToleranceMs": {
+      "type": "integer",
+      "min": 50,
+      "max": 2000,
+      "step": 50,
+      "default": 250,
+      "group": "Audio",
+      "label": "Tolerancia de sync (ms)",
+      "hint": "El cliente reseek-ea si la deriva supera este valor (watchdog cada 4 s)."
+    },
+    "audio.screenWhenTrackPlaying": {
+      "type": "enum",
+      "options": [
+        "mute",
+        "duck",
+        "keep"
+      ],
+      "default": "mute",
+      "group": "Audio",
+      "label": "Pantalla con pista sonando",
+      "hint": "Qué hace la pantalla cuando suena el DJ: mute / duck (baja) / keep (igual que siempre)."
+    },
+    "audio.duckLevel": {
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 0.15,
+      "group": "Audio",
+      "label": "Nivel de duck (0–1)",
+      "hint": "Volumen de la pantalla cuando audio.screenWhenTrackPlaying = duck."
+    },
+    "audio.street.lowpassHz": {
+      "type": "integer",
+      "min": 80,
+      "max": 18000,
+      "step": 20,
+      "default": 600,
+      "group": "Audio",
+      "label": "Lowpass en la calle (Hz)",
+      "hint": "La calle escucha el salón «de lejos»: frecuencias por encima de este corte se atenúan."
+    },
+    "audio.street.gain": {
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "default": 0.35,
+      "group": "Audio",
+      "label": "Volumen en la calle (0–1)",
+      "hint": "Ganancia del salón escuchada desde la calle."
+    },
+    "audio.street.screenAudio": {
+      "type": "enum",
+      "options": [
+        "mute",
+        "duck",
+        "keep"
+      ],
+      "default": "mute",
+      "group": "Audio",
+      "label": "Pantalla en la calle",
+      "hint": "Comportamiento del audio de pantalla visto desde la calle (etapas 6–7)."
+    },
+    "audio.street.doorSweepMs": {
+      "type": "integer",
+      "min": 0,
+      "max": 10000,
+      "step": 100,
+      "default": 1500,
+      "group": "Audio",
+      "label": "Barrido de la puerta (ms)",
+      "hint": "Duración del barrido del filtro lowpass/gain al cruzar la puerta calle ↔ salón."
+    },
+    "audio.upload.legacyAudioEnabled": {
+      "type": "boolean",
+      "default": false,
+      "group": "Audio",
+      "label": "Subida de audio clásico (MP3/WAV/…)",
+      "hint": "Apagado por defecto: POST /upload solo acepta módulos tracker. Encenderlo restaura la subida de audio clásico como en 0.8.1."
+    },
+    "audio.upload.trackerEnabled": {
+      "type": "boolean",
+      "default": true,
+      "group": "Audio",
+      "label": "Subida de módulos tracker",
+      "hint": "POST /upload acepta .mod .xm .s3m .it .mptm. Apagarlo rechaza módulos nuevos (los ya subidos siguen sonando)."
+    },
+    "audio.upload.maxModuleMb": {
+      "type": "integer",
+      "min": 1,
+      "max": 16,
+      "default": 4,
+      "group": "Audio",
+      "label": "Tope por módulo (MB)",
+      "hint": "Tamaño máximo de cada módulo subido. Techo duro del servidor: 16 MB."
+    },
+    "audio.upload.quotaMb": {
+      "type": "integer",
+      "min": 1,
+      "max": 2000,
+      "step": 10,
+      "default": 200,
+      "group": "Audio",
+      "label": "Cuota total de uploads (MB)",
+      "hint": "Suma máxima de archivos en el directorio de uploads. Excedida, POST /upload responde 413 quota_exceeded; se libera con POST /admin/uploads/delete."
+    },
+    "audio.tracker.interpolation": {
+      "type": "enum",
+      "options": [
+        "none",
+        "linear",
+        "cubic",
+        "sinc"
+      ],
+      "default": "linear",
+      "group": "Audio",
+      "label": "Interpolación de módulos",
+      "hint": "Calidad del remuestreo de libopenmpt en cada cliente. linear es el equilibrio para celulares."
+    },
+    "audio.tracker.gainDb": {
+      "type": "number",
+      "min": -12,
+      "max": 12,
+      "step": 0.5,
+      "default": 0,
+      "group": "Audio",
+      "label": "Ganancia de módulos (dB)",
+      "hint": "Ajuste de volumen de los módulos respecto del MP3 (los módulos no están normalizados). Rango −12…+12."
+    },
+    "audio.tracker.reseekMinGapMs": {
+      "type": "integer",
+      "min": 2000,
+      "max": 30000,
+      "step": 1000,
+      "default": 8000,
+      "group": "Audio",
+      "label": "Separación mínima entre re-seeks (ms)",
+      "hint": "El watchdog de sync no reposiciona un módulo más seguido que esto: posicionar cuesta CPU."
+    },
+    "actions.enabled": {
+      "type": "boolean",
+      "default": true,
+      "group": "Acciones",
+      "label": "Acciones encendidas",
+      "hint": "Enciende/apaga las acciones de avatar (💃 Bailar, 👋 Saludar, 🦘 Saltar) y el micrófono de staff para todos. Las acciones son interruptoras (tocar de nuevo para terminar). Aplica en vivo."
+    },
+    "actions.staffAnnounce": {
+      "type": "boolean",
+      "default": true,
+      "group": "Acciones",
+      "label": "Micrófono de staff",
+      "hint": "Permite a DJ / Artista / Moderador anunciar a toda la sala desde el stand del venue (cap staff.announce). Aplicá en vivo."
+    },
+    "actions.badgeEmojis.badge_dj": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4,
+      "default": "🎧",
+      "group": "Acciones",
+      "label": "Ícono rol DJ",
+      "hint": "Glifo que acompaña el nombre del rol en chat, moderación y etiquetas (badge_dj)."
+    },
+    "actions.badgeEmojis.badge_mod": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4,
+      "default": "🛡️",
+      "group": "Acciones",
+      "label": "Ícono rol Moderador",
+      "hint": "Glifo del badge_mod (chat, moderación, etiquetas)."
+    },
+    "actions.badgeEmojis.badge_artist": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4,
+      "default": "🎙️",
+      "group": "Acciones",
+      "label": "Ícono rol Artista",
+      "hint": "Glifo del badge_artist (chat, moderación, etiquetas)."
+    },
+    "limits.action.perSec": {
+      "type": "integer",
+      "min": 1,
+      "max": 30,
+      "step": 1,
+      "default": 2,
+      "group": "Acciones",
+      "label": "Tope de acciones (por segundo)",
+      "hint": "Rate-limit por dispositivo para 💃/👋 y el micrófono (ventana 1 s). El servidor descarta el exceso."
+    },
+    "limits.action.burst": {
+      "type": "integer",
+      "min": 1,
+      "max": 60,
+      "step": 1,
+      "default": 4,
+      "group": "Acciones",
+      "label": "Ráfaga de acciones",
+      "hint": "Tokens de ráfaga del rate-limit de acciones (permite apretar dos seguidos, castiga el spam)."
+    },
+    "interaction.radius": {
+      "type": "integer",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "default": 2,
+      "group": "Mundo",
+      "label": "Radio de proximidad (bloques)",
+      "hint": "A cuántos bloques (Chebyshev) se puede usar el micrófono y los arcades. La boletería y la pared están exceptuados: se usan desde cualquier lado. Aplica en vivo, sin reiniciar."
+    }
+  }
+}

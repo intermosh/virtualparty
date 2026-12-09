@@ -1,0 +1,7 @@
+node_modules/
+assets/uploads/*.mp3
+assets/uploads/uploads.json
+!.gitkeep
+server/data/
+data/
+.env

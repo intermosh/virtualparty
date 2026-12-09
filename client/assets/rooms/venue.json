@@ -1,0 +1,452 @@
+{
+  "schemaVersion": 1,
+  "id": "venue",
+  "name": "Sala Principal",
+  "theme": {
+    "floorSprite": "floor_dark",
+    "floorColor": "#15151f",
+    "wallColor": "#171731",
+    "ambientTint": "#2d1f4e",
+    "ambientStrength": 0.3
+  },
+  "tiles": [
+    {
+      "x": 8,
+      "y": 8,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 9,
+      "y": 8,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 10,
+      "y": 8,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 7,
+      "y": 6,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 6,
+      "y": 6,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 7,
+      "y": 10,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 8,
+      "y": 10,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 8,
+      "y": 9,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 9,
+      "y": 11,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 10,
+      "y": 11,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 13,
+      "y": 9,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 14,
+      "y": 9,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 14,
+      "y": 10,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 15,
+      "y": 12,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 12,
+      "y": 13,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 8,
+      "y": 13,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 10,
+      "y": 13,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 9,
+      "y": 12,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 11,
+      "y": 12,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 13,
+      "y": 11,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 12,
+      "y": 11,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 11,
+      "y": 11,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 10,
+      "y": 9,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 11,
+      "y": 8,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 11,
+      "y": 9,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 12,
+      "y": 9,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 12,
+      "y": 8,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 13,
+      "y": 8,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 14,
+      "y": 8,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 15,
+      "y": 7,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 8,
+      "y": 7,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 11,
+      "y": 10,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 12,
+      "y": 10,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 14,
+      "y": 11,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 13,
+      "y": 12,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 14,
+      "y": 13,
+      "spriteId": "floor_strobe",
+      "walkable": true
+    },
+    {
+      "x": 17,
+      "y": 7,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 17,
+      "y": 12,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 17,
+      "y": 9,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 17,
+      "y": 11,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 17,
+      "y": 10,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 17,
+      "y": 8,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 5,
+      "y": 11,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 4,
+      "y": 11,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 4,
+      "y": 10,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 4,
+      "y": 9,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 3,
+      "y": 8,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 4,
+      "y": 8,
+      "spriteId": "floor_neon",
+      "walkable": true
+    },
+    {
+      "x": 9,
+      "y": 10,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 10,
+      "y": 10,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 9,
+      "y": 9,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 13,
+      "y": 10,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 14,
+      "y": 12,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 12,
+      "y": 12,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 10,
+      "y": 12,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 8,
+      "y": 12,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 8,
+      "y": 11,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 7,
+      "y": 11,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 7,
+      "y": 12,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 10,
+      "y": 7,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 11,
+      "y": 7,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    },
+    {
+      "x": 12,
+      "y": 7,
+      "spriteId": "floor_checkers",
+      "walkable": true
+    }
+  ],
+  "decoration": [
+    {
+      "x": 2,
+      "y": 1,
+      "spriteId": "speaker"
+    },
+    {
+      "x": 23,
+      "y": 1,
+      "spriteId": "speaker"
+    },
+    {
+      "x": 11,
+      "y": 4,
+      "spriteId": "mic_stand"
+    },
+    {
+      "x": 4,
+      "y": 22,
+      "spriteId": "armchair",
+      "dir": "s"
+    },
+    {
+      "x": 1,
+      "y": 23,
+      "spriteId": "armchair",
+      "dir": "s"
+    },
+    {
+      "x": 2,
+      "y": 26,
+      "spriteId": "armchair",
+      "dir": "s"
+    },
+    {
+      "x": 13,
+      "y": 19,
+      "spriteId": "objeto_nave"
+    },
+    {
+      "x": 0,
+      "y": 28,
+      "spriteId": "pared"
+    },
+    {
+      "x": 0,
+      "y": 9,
+      "spriteId": "objeto_3"
+    },
+    {
+      "x": 23,
+      "y": 19,
+      "spriteId": "objeto_4"
+    },
+    {
+      "x": 17,
+      "y": 19,
+      "spriteId": "arcade"
+    }
+  ],
+  "spawns": [
+    {
+      "x": 12,
+      "y": 28
+    }
+  ]
+}

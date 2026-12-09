@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>Ciberdelia — Admin config</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛠️</text></svg>" />
+  <style>
+    :root {
+      --bg:#0b0b12; --panel:#141422; --panel2:#1a1a2e; --border:rgba(148,163,184,.18);
+      --text:#e2e8f0; --muted:#94a3b8; --cyan:#22d3ee; --pink:#f472b6; --green:#34d399; --red:#fb7185; --yellow:#fbbf24;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+      font-family: ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px;
+      padding:14px 20px; border-bottom:1px solid var(--border); background:rgba(10,10,18,.7);
+      position:sticky; top:0; z-index:10; backdrop-filter:blur(10px); }
+    .brand { font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace; font-weight:700; letter-spacing:.08em; font-size:13px; color:#34f5a5; text-shadow: 0 0 10px rgba(52,245,165,.5); }
+    .brand b { color:var(--pink); }
+    .navlink { color:var(--muted); text-decoration:none; font-size:12px; font-weight:700;
+      border:1px solid var(--border); border-radius:999px; padding:6px 12px; white-space:nowrap; }
+    .navlink:hover { color:var(--cyan); border-color:var(--cyan); }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 22px 16px 80px; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:18px; margin-top:16px; }
+    h1,h2 { margin:0; }
+    .login-card { max-width:420px; margin: 8vh auto 0; background:var(--panel); border:1px solid var(--border);
+      border-radius:18px; padding:26px 24px; }
+    .login-title { font-size:22px; font-weight:900; }
+    .login-sub { color:var(--muted); font-size:13px; margin:8px 0 16px; }
+    label.f { display:block; font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:14px 2px 6px; }
+    input[type=text], input[type=password], input[type=number], select, textarea {
+      width:100%; min-height:44px; border-radius:10px; border:1px solid var(--border);
+      background:var(--panel2); color:var(--text); padding:10px 12px; font-size:15px; outline:none; }
+    input:focus, select:focus, textarea:focus { border-color:var(--cyan); box-shadow:0 0 0 3px rgba(34,211,238,.18); }
+    .field { padding:12px 0; border-bottom:1px solid rgba(148,163,184,.08); }
+    .field:last-child { border-bottom:0; }
+    .field-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .field-label { font-weight:700; font-size:14px; }
+    .field-hint { color:var(--muted); font-size:11.5px; margin-top:4px; }
+    .field-error { color:#fda4af; font-size:12px; margin-top:6px; font-weight:600; }
+    .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    button { min-height:44px; border-radius:10px; border:1px solid var(--border); background:var(--panel2);
+      color:var(--text); font-weight:700; font-size:14px; padding:8px 16px; cursor:pointer; }
+    button:hover { border-color:var(--cyan); }
+    .btn-primary { background:linear-gradient(100deg, var(--cyan), #67e8f9); color:#04131a; border:0; }
+    .btn-danger { border-color:rgba(251,113,133,.5); color:#fecdd3; }
+    .btn-small { min-height:34px; font-size:12px; padding:4px 12px; }
+    .status { margin-top:12px; font-size:13px; min-height:20px; }
+    .status.ok { color:#a7f3d0; }
+    .status.err { color:#fda4af; }
+    .pill { font-size:11px; font-weight:800; color:var(--muted); border:1px solid var(--border);
+      border-radius:999px; padding:3px 10px; }
+    .history-item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid rgba(148,163,184,.08); }
+    .history-item:last-child { border:0; }
+    code { background:var(--panel2); border:1px solid var(--border); border-radius:6px; padding:1px 6px; font-size:12px; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 18px; }
+    @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } }
+    .check { display:flex; align-items:center; gap:8px; min-height:44px; }
+    .struct-badge { font-size:9px; font-weight:800; letter-spacing:.08em; color:#fbbf24; border:1px solid rgba(251,191,36,.4); border-radius:6px; padding:1px 6px; vertical-align:2px; margin-left:6px; text-transform:uppercase; }
+    .check input { width:22px; height:22px; accent-color: var(--cyan); }
+    .logout { background:transparent; border:0; color:var(--muted); }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ LOGIN ═══ -->
+  <div id="loginView" class="login-card" hidden>
+    <h1 class="login-title">🛠️ Admin</h1>
+    <p class="login-sub">Panel de configuración del servidor. Requiere el token admin (variable de entorno <code>ADMIN_TOKEN</code>).</p>
+    <form id="loginForm" autocomplete="off">
+      <label class="f" for="tokenInput">Token</label>
+      <input id="tokenInput" type="password" placeholder="••••••••••••" autocomplete="current-password" />
+      <p id="loginError" class="field-error" hidden></p>
+      <button class="btn-primary" id="loginBtn" type="submit" style="width:100%;margin-top:14px">Entrar</button>
+    </form>
+  </div>
+
+  <!-- ═══ PANEL ═══ -->
+  <div id="panelView" hidden>
+    <header class="topbar">
+      <div class="brand">ciberdelia<span class="brand-caret">_</span> · ADMIN</div>
+      <div class="row">
+        <a class="navlink" href="/editor.html">🎪 Editor de sala</a>
+        <a class="navlink" href="/objetos.html">🎨 Editor de objetos</a>
+        <span class="pill" id="versionPill">config v?</span>
+        <button class="logout" id="logoutBtn" type="button">Salir</button>
+      </div>
+    </header>
+    <div class="wrap">
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <h2 style="font-size:17px">Configuración</h2>
+          <div style="color:var(--muted);font-size:12px;margin-top:2px">Los cambios se guardan en el servidor y valen al instante (salvo lo estructural).</div>
+        </div>
+        <div class="row">
+          <button id="exportBtn" type="button">⬇ Exportar</button>
+          <button id="importBtn" type="button">⬆ Importar</button>
+          <input id="importFile" type="file" accept="application/json" hidden />
+          <button id="saveBtn" class="btn-primary" type="button">💾 Guardar</button>
+        </div>
+      </div>
+      <div id="statusLine" class="status"></div>
+      <div id="formRoot"></div>
+
+      <div class="card">
+        <h2 style="font-size:15px">Historial (últimas 10)</h2>
+        <div id="historyList" style="margin-top:6px"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:15px">🎟️ Códigos de entrada</h2>
+        <p style="color:var(--muted);font-size:12px;margin:4px 0 12px">La puerta del salón pide código. Se generan por lote y se muestran <b>una sola vez</b>; el listado siempre va redactado.</p>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;align-items:end">
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)">Cantidad
+            <input id="codeCount" type="number" min="1" max="500" value="10" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)">Rol
+            <select id="codeRole"></select>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)">Usos c/u
+            <input id="codeMaxUses" type="number" min="1" max="10000" value="1" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)">Prefijo
+            <input id="codePrefix" type="text" maxlength="12" placeholder="VLP (opcional)" style="text-transform:uppercase" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)">Expira (opcional)
+            <input id="codeExpires" type="datetime-local" />
+          </label>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-top:10px">
+          <input id="codeUnlimited" type="checkbox" style="min-height:auto" /> Usos ilimitados por código
+        </label>
+        <div class="row" style="margin-top:12px">
+          <button id="genCodesBtn" class="btn-primary" type="button">Generar lote</button>
+          <button id="refreshCodesBtn" type="button">↻ Actualizar listado</button>
+        </div>
+
+        <div id="generatedBatch" hidden style="margin-top:14px;border:1px dashed rgba(253,224,71,.45);border-radius:12px;padding:12px;background:rgba(253,224,71,.06)">
+          <div style="font-size:12px;color:#fde047;font-weight:800;letter-spacing:.08em;text-transform:uppercase">Lote nuevo — anotalos, que no se vuelven a ver</div>
+          <pre id="generatedCodesPre" style="max-height:180px;overflow:auto;margin:10px 0;font-size:13px;line-height:1.7;color:#fef9c3"></pre>
+          <div class="row">
+            <button id="copyCodesBtn" class="btn-small" type="button">📋 Copiar</button>
+            <button id="downloadCodesBtn" class="btn-small" type="button">⬇ .txt</button>
+            <button id="dismissBatchBtn" class="btn-small" type="button">Ocultar</button>
+          </div>
+        </div>
+
+        <div style="margin-top:14px">
+          <div style="color:var(--muted);font-size:12px"><span id="codesSummary">—</span></div>
+          <div id="codesList" style="margin-top:8px"></div>
+          <div id="batchesList" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  // solo controles (los .field row también llevan data-path)
+  const controls = () => $$('input[data-path], select[data-path], textarea[data-path]');
+
+  const tokenStore = {
+    get: () => { try { return window.sessionStorage.getItem('vpp.admin') || ''; } catch { return ''; } },
+    set: t => { try { window.sessionStorage.setItem('vpp.admin', t); } catch {} },
+    clear: () => { try { window.sessionStorage.removeItem('vpp.admin'); } catch {} },
+  };
+
+  const api = async (path, { method = 'GET', body } = {}) => {
+    const res = await fetch(path, {
+      method,
+      headers: {
+        'Authorization': 'Bearer ' + tokenStore.get(),
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    let data = null;
+    try { data = await res.json(); } catch { /* vacío */ }
+    if (!res.ok) {
+      const err = new Error((data && data.error) || ('HTTP ' + res.status));
+      err.status = res.status;
+      err.details = data && data.details;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  };
+
+  const statusEl = $('#statusLine');
+  const setStatus = (msg, kind = '') => {
+    statusEl.textContent = msg || '';
+    statusEl.className = 'status ' + kind;
+  };
+
+  // ── estado ──
+  let schema = null;      // { fields: { path: def } }
+  let configValues = {};  // valores actuales (flat → nested al leer)
+
+  const getPath = (obj, dotted) => dotted.split('.').reduce((a, k) => (a && a[k] !== undefined ? a[k] : undefined), obj);
+
+  const structuralSnapshot = (values) => {
+    const source = values || configValues || {};
+    const out = {};
+    for (const [path, def] of Object.entries(schema?.fields || {})) {
+      if (def.structural) out[path] = JSON.stringify(getPath(source, path));
+    }
+    return out;
+  };
+  const setPath = (obj, dotted, value) => {
+    const keys = dotted.split('.');
+    let cur = obj;
+    for (let i = 0; i < keys.length - 1; i++) cur = cur[keys[i]] ??= {};
+    cur[keys[keys.length - 1]] = value;
+  };
+
+  // ── login ──
+  async function tryLogin(token) {
+    $('#loginError').hidden = true;
+    tokenStore.set(token);
+    try {
+      await api('/admin/config/history'); // ping con auth
+      return true;
+    } catch (e) {
+      tokenStore.clear();
+      const msg = e.status === 503
+        ? 'El servidor no tiene ADMIN_TOKEN definido: la API admin está deshabilitada.'
+        : 'Token inválido o expirado.';
+      $('#loginError').textContent = msg;
+      $('#loginError').hidden = false;
+      return false;
+    }
+  }
+
+  $('#loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const token = $('#tokenInput').value.trim();
+    if (!token) return;
+    $('#loginBtn').disabled = true;
+    const ok = await tryLogin(token);
+    $('#loginBtn').disabled = false;
+    if (ok) showPanel();
+  });
+  $('#logoutBtn').addEventListener('click', () => {
+    tokenStore.clear();
+    $('#panelView').hidden = true;
+    $('#loginView').hidden = false;
+    $('#tokenInput').value = '';
+    $('#tokenInput').focus();
+  });
+
+  // ── render de formulario desde schema ──
+  const TYPE_TO_INPUT = { integer: 'number', number: 'number', string: 'text', enum: 'select', boolean: 'checkbox', color: 'color', stringList: 'textarea' };
+
+  function fieldRow(path, def) {
+    const row = document.createElement('div');
+    row.className = 'field';
+    row.dataset.path = path;
+
+    if (def.type === 'boolean') {
+      row.innerHTML = `<label class="check"><input type="checkbox" data-path="${path}"><span class="field-label" style="margin:0">${def.label || path}</span></label>`;
+    } else {
+      const badge = def.structural ? ' <span class="struct-badge">◼ geometría</span>' : '';
+      const head = `<div class="field-head"><span class="field-label">${def.label || path}${badge}</span><code>${path}</code></div>`;
+      let control = '';
+      if (def.type === 'enum') {
+        const opts = (def.options || []).map(o => `<option value="${o}">${o}</option>`).join('');
+        control = `<select data-path="${path}">${opts}</select>`;
+      } else if (def.type === 'color') {
+        control = `<input type="color" data-path="${path}" style="padding:4px;height:44px">`;
+      } else if (def.type === 'stringList') {
+        control = `<textarea data-path="${path}" rows="3" spellcheck="false" placeholder="una por línea"></textarea>`;
+      } else {
+        const step = def.step ?? (def.type === 'integer' ? 1 : 'any');
+        const min = def.min !== undefined ? `min="${def.min}"` : '';
+        const max = def.max !== undefined ? `max="${def.max}"` : '';
+        control = `<input type="${TYPE_TO_INPUT[def.type] || 'text'}" data-path="${path}" ${min} ${max} step="${step}">`;
+      }
+      row.innerHTML = head + control;
+    }
+    if (def.hint) {
+      const hint = document.createElement('div');
+      hint.className = 'field-hint';
+      hint.textContent = def.hint;
+      row.append(hint);
+    }
+    const err = document.createElement('div');
+    err.className = 'field-error';
+    err.dataset.errorFor = path;
+    err.hidden = true;
+    row.append(err);
+    return row;
+  }
+
+  function collectFields() {
+    // agrupa por def.group
+    const groups = new Map();
+    for (const [path, def] of Object.entries(schema.fields)) {
+      const g = def.group || 'General';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push([path, def]);
+    }
+    return groups;
+  }
+
+  function renderForm() {
+    const root = $('#formRoot');
+    root.innerHTML = '';
+    for (const [group, items] of collectFields()) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const h = document.createElement('h2');
+      h.textContent = group;
+      h.style.fontSize = '15px';
+      card.append(h);
+      for (const [path, def] of items) card.append(fieldRow(path, def));
+      root.append(card);
+    }
+  }
+
+  function fillForm(values) {
+    for (const [path, def] of Object.entries(schema.fields)) {
+      const raw = getPath(values, path);
+      const el = controls().find(e => e.dataset.path === path);
+      if (!el) continue;
+      if (def.type === 'boolean') el.checked = !!raw;
+      else if (def.type === 'stringList') el.value = Array.isArray(raw) ? raw.join('\n') : '';
+      else if (def.type === 'color') el.value = /^#([0-9a-f]{6})$/i.test(raw || '') ? raw : '#22d3ee';
+      else el.value = raw ?? '';
+    }
+  }
+
+  function readForm() {
+    const patch = {};
+    const localErrors = [];
+    for (const [path, def] of Object.entries(schema.fields)) {
+      const el = controls().find(e => e.dataset.path === path);
+      if (!el) continue;
+      let value;
+      if (def.type === 'boolean') value = el.checked;
+      else if (def.type === 'integer' || def.type === 'number') {
+        const n = Number(el.value);
+        value = el.value === '' ? NaN : n;
+        if (!Number.isFinite(value)) localErrors.push(`${def.label || path}: no es un número`);
+        if (def.type === 'integer' && Number.isFinite(value) && !Number.isInteger(value)) localErrors.push(`${def.label || path}: tiene que ser entero`);
+      }
+      else if (def.type === 'stringList') value = el.value.split('\n').map(s => s.trim()).filter(Boolean);
+      else value = el.value;
+      setPath(patch, path, value);
+    }
+    return { patch, localErrors };
+  }
+
+  function clearFieldErrors() {
+    $$('[data-error-for]').forEach(e => { e.hidden = true; e.textContent = ''; });
+  }
+
+  async function refreshConfig() {
+    const [cfg, history] = await Promise.all([
+      fetch('/api/config').then(r => r.json()),
+      api('/admin/config/history').catch(() => ({ history: [] })),
+    ]);
+    $('#versionPill').textContent = 'config v' + (cfg.configVersion ?? '?');
+    configValues = cfg;
+    fillForm(cfg);
+    renderHistory(history.history || []);
+  }
+
+  function renderHistory(items) {
+    const root = $('#historyList');
+    root.innerHTML = items.length
+      ? ''
+      : '<div style="color:var(--muted);font-size:12px;padding:8px 0">Todavía no hay versiones guardadas.</div>';
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'history-item';
+      const date = item.updatedAt ? new Date(item.updatedAt).toLocaleString() : '—';
+      row.innerHTML = `<span style="font-size:13px"><b>v${item.version}</b> · <span style="color:var(--muted)">${date}</span></span>`;
+      const btn = document.createElement('button');
+      btn.className = 'btn-small';
+      btn.textContent = '↩ Restaurar';
+      btn.addEventListener('click', async () => {
+        if (!confirm(`¿Restaurar config a la versión ${item.version}?`)) return;
+        try {
+          const result = await api('/admin/config/rollback', { method: 'POST', body: { version: item.version } });
+          setStatus(`Restaurado a v${item.version} → nueva versión v${result.version}`, 'ok');
+          await refreshConfig();
+        } catch (e) {
+          setStatus('No se pudo restaurar: ' + (e.details ? e.details.join(' · ') : e.message), 'err');
+        }
+      });
+      row.append(btn);
+      root.append(row);
+    }
+  }
+
+  $('#saveBtn').addEventListener('click', async () => {
+    clearFieldErrors();
+    const { patch, localErrors } = readForm();
+    if (localErrors.length) {
+      setStatus(localErrors.join(' · '), 'err');
+      return;
+    }
+    setStatus('Guardando…');
+    const before = structuralSnapshot();
+    try {
+      const result = await api('/admin/config', { method: 'PUT', body: patch });
+      const after = structuralSnapshot(result.config);
+      const changed = Object.keys(before).filter(k => before[k] !== after[k]);
+      const recarga = changed.length ? ` · ◼ ${changed.length} campo(s) de geometría — la sala se recarga en vivo para todos` : '';
+      setStatus(`Guardado ✓ — config v${result.version}${result.warnings?.length ? ' · avisos: ' + result.warnings.join(' · ') : ''}${recarga}`, 'ok');
+      $('#versionPill').textContent = 'config v' + result.version;
+      await refreshConfig();
+    } catch (e) {
+      setStatus('No se pudo guardar: ' + (e.details ? e.details.join(' · ') : e.message), 'err');
+    }
+  });
+
+  $('#exportBtn').addEventListener('click', async () => {
+    const cfg = await fetch('/api/config').then(r => r.json());
+    delete cfg.configVersion;
+    const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'ciberdelia-config.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $('#importBtn').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const result = await api('/admin/config/import', { method: 'POST', body: parsed });
+      setStatus(`Importado ✓ — config v${result.version}`, 'ok');
+      await refreshConfig();
+    } catch (err) {
+      setStatus('Import inválido: ' + (err.details ? err.details.join(' · ') : err.message), 'err');
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  // ── códigos de entrada ──
+  const roleSelect = $('#codeRole');
+  async function loadRoles() {
+    try {
+      const cfg = await fetch('/api/config').then(r => r.json());
+      const roles = Object.keys(cfg?.roles || {});
+      roleSelect.innerHTML = roles.map(r => `<option value="${r}" ${r === 'attendee' ? 'selected' : ''}>${r}</option>`).join('');
+    } catch {
+      roleSelect.innerHTML = '<option value="attendee">attendee</option>';
+    }
+  }
+  const fmtDate = t => (t ? new Date(t).toLocaleString() : '—');
+  async function refreshCodes() {
+    const root = $('#codesList');
+    const batchesRoot = $('#batchesList');
+    try {
+      const data = await api('/admin/codes');
+      $('#codesSummary').textContent = `${data.total} códigos · ${data.active} activos`;
+      root.innerHTML = '';
+      if (!data.codes.length) {
+        root.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:8px 2px">Aún no hay códigos. Generá un lote arriba.</div>';
+      } else {
+        for (const c of data.codes) {
+          const row = document.createElement('div');
+          row.className = 'history-item';
+          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-bottom:1px solid var(--border);flex-wrap:wrap';
+          const used = c.maxUses === null ? `${c.uses}/∞` : `${c.uses}/${c.maxUses}`;
+          const state = c.revoked ? '<span style="color:#f87171;font-weight:800">REVOCADO</span>' : `<span style="color:#34d399">activo</span>`;
+          row.innerHTML = `<span style="font-size:13px"><code>${c.code}</code> · ${c.role} · usos <b>${used}</b> · ${state}${c.expiresAt ? ' · vence ' + fmtDate(c.expiresAt) : ''}</span>`;
+          const btn = document.createElement('button');
+          btn.className = 'btn-small';
+          btn.textContent = c.revoked ? 'Revocado' : 'Revocar';
+          btn.disabled = !!c.revoked;
+          btn.addEventListener('click', async () => {
+            if (!confirm('¿Revocar este código?')) return;
+            try { await api('/admin/codes/revoke', { method: 'POST', body: { id: c.id } }); await refreshCodes(); }
+            catch (e) { setStatus('No se pudo revocar: ' + e.message, 'err'); }
+          });
+          row.append(btn);
+          root.append(row);
+        }
+      }
+      batchesRoot.innerHTML = '';
+      if (data.batches && data.batches.length) {
+        const title = document.createElement('div');
+        title.style.cssText = 'color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px';
+        title.textContent = 'Lotes';
+        batchesRoot.append(title);
+        for (const b of data.batches) {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px;font-size:12px;color:var(--muted)';
+          const used = b.uses;
+          row.innerHTML = `<span>lote <code>${b.batchId}</code> · ${b.count} códigos · ${used} canjes · ${b.role} · ${fmtDate(b.createdAt)}</span>`;
+          const btn = document.createElement('button');
+          btn.className = 'btn-small';
+          btn.textContent = 'Revocar lote';
+          btn.addEventListener('click', async () => {
+            if (!confirm(`¿Revocar TODOS los códigos del lote ${b.batchId}?`)) return;
+            try { await api('/admin/codes/revoke-batch', { method: 'POST', body: { batchId: b.batchId } }); await refreshCodes(); }
+            catch (e) { setStatus('No se pudo revocar el lote: ' + e.message, 'err'); }
+          });
+          row.append(btn);
+          batchesRoot.append(row);
+        }
+      }
+    } catch (e) {
+      root.innerHTML = '<div style="color:#f87171;font-size:13px">No se pudo cargar el listado: ' + e.message + '</div>';
+    }
+  }
+  let lastGeneratedText = '';
+  $('#genCodesBtn').addEventListener('click', async () => {
+    const count = Math.max(1, Math.min(500, Number($('#codeCount').value) || 1));
+    const role = roleSelect.value || 'attendee';
+    const unlimited = $('#codeUnlimited').checked;
+    const maxUses = unlimited ? null : Math.max(1, Math.min(10000, Number($('#codeMaxUses').value) || 1));
+    const prefix = $('#codePrefix').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    const expiresRaw = $('#codeExpires').value;
+    const expiresAt = expiresRaw ? new Date(expiresRaw).getTime() : null;
+    $('#genCodesBtn').disabled = true;
+    try {
+      const result = await api('/admin/codes/generate', { method: 'POST', body: { count, role, maxUses, prefix, expiresAt } });
+      lastGeneratedText = result.codes.map(c => c.code).join('\n');
+      $('#generatedCodesPre').textContent = lastGeneratedText;
+      $('#generatedBatch').hidden = false;
+      setStatus(`Lote generado: ${result.codes.length} códigos con rol ${role}`, 'ok');
+      await refreshCodes();
+    } catch (e) {
+      setStatus('No se pudo generar: ' + (e.data && e.data.detail ? e.data.detail : e.message), 'err');
+    } finally {
+      $('#genCodesBtn').disabled = false;
+    }
+  });
+  $('#refreshCodesBtn').addEventListener('click', refreshCodes);
+  $('#dismissBatchBtn').addEventListener('click', () => { $('#generatedBatch').hidden = true; });
+  $('#copyCodesBtn').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(lastGeneratedText); setStatus('Copiados al portapapeles ✓', 'ok'); }
+    catch { setStatus('No se pudo copiar (permisos del navegador)', 'err'); }
+  });
+  $('#downloadCodesBtn').addEventListener('click', () => {
+    const blob = new Blob([lastGeneratedText + '\n'], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'codigos.txt';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  $('#codeUnlimited').addEventListener('change', e => { $('#codeMaxUses').disabled = e.target.checked; });
+
+  async function showPanel() {
+    $('#loginView').hidden = true;
+    $('#panelView').hidden = false;
+    setStatus('Cargando…');
+    try {
+      schema = await api('/admin/config/schema');
+      renderForm();
+      await refreshConfig();
+      await loadRoles();
+      await refreshCodes();
+      setStatus('');
+    } catch (e) {
+      setStatus('No se pudo cargar el panel: ' + e.message, 'err');
+    }
+  }
+
+  // ── arranque ──
+  (async function boot() {
+    const t = tokenStore.get();
+    if (t && await tryLogin(t)) showPanel();
+    else {
+      $('#panelView').hidden = true;
+      $('#loginView').hidden = false;
+      $('#tokenInput').focus();
+    }
+  })();
+  </script>
+</body>
+</html>

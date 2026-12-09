@@ -1,0 +1,7 @@
+{
+  "name": "ciberdelia",
+  "version": "0.9.9",
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}

@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "capacity": {
+    "venue": 150,
+    "street": 300
+  },
+  "session": {
+    "graceMs": 30000,
+    "ttlMs": 43200000
+  },
+  "movement": {
+    "tilesPerSecond": 3.5,
+    "maxPathLength": 64
+  },
+  "rooms": {
+    "street": {
+      "layout": "street",
+      "grid": {
+        "cols": 18,
+        "rows": 12,
+        "tileWidth": 64,
+        "tileHeight": 32,
+        "wallUnitPx": 32,
+        "wallHeightUnits": 8
+      },
+      "chat": false,
+      "bubbles": true,
+      "allowedActions": [],
+      "crowd": {
+        "count": 18,
+        "seed": 7,
+        "reactToAudio": true
+      }
+    },
+    "venue": {
+      "layout": "venue",
+      "name": "Sala Principal",
+      "grid": {
+        "cols": 24,
+        "rows": 20,
+        "tileWidth": 64,
+        "tileHeight": 32,
+        "wallUnitPx": 32,
+        "wallHeightUnits": 8
+      },
+      "chat": true,
+      "bubbles": true,
+      "allowedActions": [
+        "dance",
+        "rock",
+        "mosh",
+        "smoke",
+        "drink"
+      ],
+      "screen": {
+        "enabled": true,
+        "offsetTiles": 5,
+        "scalePct": 100,
+        "youtubeId": "",
+        "mode": "live",
+        "startedAt": 0,
+        "volume": 80,
+        "renderWidth": 640,
+        "mobile": "tap-to-load"
+      }
+    }
+  },
+  "chat": {
+    "radius": 3,
+    "ttlMs": 5000,
+    "maxLength": 140,
+    "maxLines": 12,
+    "mentionBypassesRange": true,
+    "maxMentions": 2
+  },
+  "names": {
+    "minLength": 2,
+    "maxLength": 16,
+    "blocklist": []
+  },
+  "camera": {
+    "zoomDefault": 2,
+    "zoomMin": 1,
+    "zoomMax": 4,
+    "zoomStep": 0.25,
+    "followLerp": 8,
+    "edgeMarginTiles": 1
+  },
+  "interaction": {
+    "radius": 2
+  },
+  "audio": {
+    "maxUploadMb": 60,
+    "upload": {
+      "legacyAudioEnabled": false,
+      "trackerEnabled": true,
+      "maxModuleMb": 4,
+      "quotaMb": 200
+    },
+    "tracker": {
+      "interpolation": "linear",
+      "gainDb": 0,
+      "reseekMinGapMs": 8000
+    },
+    "syncToleranceMs": 250,
+    "screenWhenTrackPlaying": "mute",
+    "duckLevel": 0.15,
+    "street": {
+      "lowpassHz": 600,
+      "gain": 0.35,
+      "screenAudio": "mute",
+      "doorSweepMs": 1500
+    }
+  },
+  "roles": {
+    "guest": {
+      "rank": 0,
+      "badge": null,
+      "caps": [
+        "bubbles.use",
+        "actions.use"
+      ]
+    },
+    "attendee": {
+      "rank": 1,
+      "badge": null,
+      "caps": [
+        "chat.local",
+        "chat.mention",
+        "actions.use",
+        "bubbles.use"
+      ]
+    },
+    "dj": {
+      "rank": 2,
+      "badge": "badge_dj",
+      "caps": [
+        "chat.local",
+        "chat.mention",
+        "actions.use",
+        "bubbles.use",
+        "audio.control",
+        "audio.upload",
+        "staff.announce"
+      ]
+    },
+    "artist": {
+      "rank": 2,
+      "badge": "badge_artist",
+      "caps": [
+        "chat.local",
+        "chat.mention",
+        "chat.global",
+        "actions.use",
+        "bubbles.use",
+        "audio.control",
+        "audio.upload",
+        "staff.announce"
+      ]
+    },
+    "moderator": {
+      "rank": 3,
+      "badge": "badge_mod",
+      "caps": [
+        "chat.local",
+        "chat.mention",
+        "actions.use",
+        "bubbles.use",
+        "mod.mute",
+        "mod.kick",
+        "mod.ban",
+        "staff.announce",
+        "chat.read_all"
+      ]
+    }
+  },
+  "moderation": {
+    "muteMinutes": [
+      5,
+      15,
+      60
+    ],
+    "kickCooldownMs": 600000,
+    "muteBlocksBubbles": false
+  },
+  "limits": {
+    "maxFrameBytes": 4096,
+    "perConnectionMsgsPerSec": 30,
+    "move": {
+      "perSec": 4,
+      "burst": 8
+    },
+    "action": {
+      "perSec": 2,
+      "burst": 4
+    },
+    "bubble": {
+      "perSec": 2,
+      "burst": 4
+    },
+    "chat": {
+      "perSec": 1,
+      "burst": 2
+    },
+    "redeemFailsPerMinute": 5,
+    "wall": {
+      "perSec": 0.25,
+      "burst": 2
+    }
+  },
+  "network": {
+    "tickMs": 100,
+    "interestRadiusTiles": 0
+  },
+  "performance": {
+    "targetFps": 60,
+    "lowEndFps": 30,
+    "dprMax": 2,
+    "nameLabels": "near",
+    "nameLabelRadiusTiles": 6
+  },
+  "ui": {
+    "strings": {
+      "chatPlaceholder": "Escribí algo… (se escucha a 3 bloques)",
+      "redeemTitle": "Entrada",
+      "venueFull": "Está lleno, esperá afuera"
+    }
+  },
+  "actions": {
+    "enabled": true,
+    "staffAnnounce": true,
+    "badgeEmojis": {
+      "badge_dj": "🎧",
+      "badge_mod": "🛡️",
+      "badge_artist": "🎙️"
+    }
+  }
+}

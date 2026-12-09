@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>Ciberdelia — Editor de avatares</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎭</text></svg>" />
+  <style>
+    :root {
+      --bg:#0b0b12; --panel:#141422; --panel2:#1a1a2e; --border:rgba(148,163,184,.18);
+      --text:#e2e8f0; --muted:#94a3b8; --cyan:#22d3ee; --pink:#f472b6; --green:#34d399; --red:#fb7185; --yellow:#fbbf24;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+      font-family: ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px;
+      padding:12px 20px; border-bottom:1px solid var(--border); background:rgba(10,10,18,.75);
+      position:sticky; top:0; z-index:10; backdrop-filter:blur(10px); }
+    .brand { font-weight:900; letter-spacing:.16em; font-size:12px; color:#f1f5f9; white-space:nowrap; }
+    .brand b { color:var(--pink); }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 18px 16px 60px; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:16px; }
+    h1,h2,h3 { margin:0; }
+    h2 { font-size:15px; }
+    .login-card { max-width:420px; margin: 8vh auto 0; background:var(--panel); border:1px solid var(--border);
+      border-radius:18px; padding:26px 24px; }
+    .login-title { font-size:22px; font-weight:900; }
+    .login-sub { color:var(--muted); font-size:13px; margin:8px 0 16px; line-height:1.45; }
+    label.f { display:block; font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:12px 2px 6px; }
+    input[type=text], input[type=password], select {
+      width:100%; min-height:40px; border-radius:10px; border:1px solid var(--border);
+      background:var(--panel2); color:var(--text); padding:8px 11px; font-size:14px; outline:none; }
+    input:focus, select:focus { border-color:var(--cyan); box-shadow:0 0 0 3px rgba(34,211,238,.18); }
+    input[type=color] { min-height:38px; padding:2px; width:52px; cursor:pointer; border-radius:8px; border:1px solid var(--border); background:var(--panel2); }
+    .btn-primary { background:#22d3ee; color:#04131a; border:0; font-weight:800; }
+    .btn-danger { border-color:rgba(251,113,133,.5); color:#fecdd3; }
+    .btn-small { min-height:32px; font-size:12px; padding:4px 10px; }
+    button { min-height:40px; border-radius:10px; border:1px solid var(--border); background:var(--panel2);
+      color:var(--text); font-weight:700; font-size:13px; padding:7px 13px; cursor:pointer; }
+    button:hover { border-color:var(--cyan); }
+    button:disabled { opacity:.5; cursor:default; }
+    .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .status { margin-top:10px; font-size:13px; min-height:20px; line-height:1.4; }
+    .status.ok { color:#a7f3d0; }
+    .status.err { color:#fda4af; }
+    .hint { color:var(--muted); font-size:11.5px; margin:8px 0 0; line-height:1.4; }
+    .pill { font-size:11px; font-weight:800; color:var(--muted); border:1px solid var(--border);
+      border-radius:999px; padding:3px 10px; white-space:nowrap; }
+    .pill.dirty { color:#fde68a; border-color:rgba(251,191,36,.45); }
+    .pill.saved { color:#a7f3d0; border-color:rgba(52,211,153,.45); }
+    .navlink { color:var(--muted); text-decoration:none; font-size:12px; font-weight:700;
+      border:1px solid var(--border); border-radius:999px; padding:6px 12px; white-space:nowrap; }
+    .navlink:hover { color:var(--cyan); border-color:var(--cyan); }
+    .logout { background:transparent; border:0; color:var(--muted); min-height:36px; }
+    code { background:var(--panel2); border:1px solid var(--border); border-radius:6px; padding:1px 6px; font-size:12px; }
+
+    .editor-grid { display:grid; grid-template-columns: minmax(0,1fr) 380px; gap:16px; margin-top:16px; align-items:start; }
+    @media (max-width: 1020px) { .editor-grid { grid-template-columns: 1fr; } }
+    .side { display:flex; flex-direction:column; gap:14px; }
+
+    /* ── canvas pixel art ── */
+    .canvas-card { display:flex; flex-direction:column; padding:14px; }
+    .canvas-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+    .tabs { display:flex; gap:6px; }
+    .tab { border-radius:10px; min-height:38px; font-size:13px; }
+    .tab.active { border-color:var(--cyan); color:var(--cyan); background:rgba(34,211,238,.08); }
+    .tool-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:10px 0;
+      border-top:1px solid rgba(148,163,184,.08); border-bottom:1px solid rgba(148,163,184,.08); padding:8px 0; }
+    .tool { min-height:38px; font-size:13px; padding:6px 12px; }
+    .tool.active { border-color:var(--pink); color:#fbcfe8; background:rgba(244,114,182,.1); }
+    .tool-sep { width:1px; height:26px; background:var(--border); margin:0 2px; }
+    .pixel-holder { position:relative; width:100%; height:min(54vh, 480px); min-height:300px; border-radius:12px;
+      border:1px solid var(--border); overflow:hidden;
+      background: repeating-conic-gradient(#12121c 0% 25%, #0d0d16 0% 50%) 0 0 / 28px 28px; display:flex; align-items:center; justify-content:center; }
+    #pixelCanvas { image-rendering:pixelated; cursor:crosshair; touch-action:none; background:transparent; }
+    .canvas-hint { position:absolute; left:12px; bottom:10px; font-size:11px; color:var(--muted);
+      background:rgba(8,8,16,.6); border:1px solid rgba(148,163,184,.15); padding:4px 10px; border-radius:8px; pointer-events:none; }
+    .canvas-status { min-height:22px; font-size:12px; color:var(--muted); margin-top:8px; font-variant-numeric:tabular-nums; }
+    .brush-chip { display:inline-flex; align-items:center; gap:6px; vertical-align:-2px; }
+    .brush-chip .chip { width:16px; height:16px; border-radius:4px; border:1px solid var(--border); display:inline-block; }
+
+    /* ── vista previa del avatar compuesto ── */
+    .preview-card { display:flex; gap:16px; align-items:center; }
+    .preview-card canvas { image-rendering:pixelated; border-radius:12px; background:radial-gradient(120% 120% at 50% 20%, #241f33 0%, #1a1a2e 70%); border:1px solid var(--border); }
+    .preview-meta { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
+    .preview-label { font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+    #skinSelect { min-height:36px; font-size:13px; }
+
+    /* ── lista de caras ── */
+    .head-list { display:flex; flex-direction:column; gap:6px; max-height:264px; overflow:auto; margin-top:8px; }
+    .head-item { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:10px; border:1px solid var(--border);
+      background:var(--panel2); cursor:pointer; text-align:left; }
+    .head-item:hover { border-color:var(--cyan); }
+    .head-item.active { border-color:var(--pink); box-shadow:0 0 0 2px rgba(244,114,182,.3); }
+    .head-item canvas { image-rendering:pixelated; height:44px; width:auto; }
+    .head-item .meta { min-width:0; }
+    .head-item .meta .nm { font-weight:800; font-size:12.5px; white-space:nowrap; }
+    .head-item .meta .id { font-size:10px; color:var(--muted); font-family:ui-monospace,monospace; }
+
+    /* ── paleta ── */
+    .palette { display:flex; flex-direction:column; gap:6px; margin-top:8px; max-height:250px; overflow:auto; }
+    .pal-row { display:flex; align-items:center; gap:8px; padding:4px 6px; border-radius:8px; border:1px solid transparent; cursor:pointer; }
+    .pal-row.active { border-color:rgba(34,211,238,.4); background:rgba(34,211,238,.06); }
+    .pal-idx { width:22px; text-align:right; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+    .pal-transp { width:52px; height:38px; border-radius:8px; border:1px dashed rgba(148,163,184,.5); background:
+      repeating-conic-gradient(#1c1c2a 0% 25%, #12121c 0% 50%) 0 0 / 12px 12px; cursor:pointer; }
+    .pal-badge { font-size:9px; font-weight:800; letter-spacing:.05em; color:#67e8f9; border:1px solid rgba(34,211,238,.4);
+      border-radius:999px; padding:2px 8px; white-space:nowrap; }
+    .save-card { display:flex; flex-direction:column; gap:10px; }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ LOGIN ═══ -->
+  <div id="loginView" class="login-card" hidden>
+    <h1 class="login-title">🎭 Editor de avatares</h1>
+    <p class="login-sub">Pixel art de las <b>caritas</b> del avatar (las <b>heads</b> del personaje). Edita los elementos <b>estáticos</b> —ojos, boca, pelo— y la paleta. El <b>índice 1 es la piel</b>: es el único elemento variable (sigue el tono elegido en el juego). Guarda en el servidor; al guardar, <b>todos los clientes re-hornean en vivo</b>. Requiere el token admin (<code>ADMIN_TOKEN</code>).</p>
+    <form id="loginForm" autocomplete="off">
+      <label class="f" for="tokenInput">Token</label>
+      <input id="tokenInput" type="password" placeholder="••••••••••••" autocomplete="current-password" />
+      <p id="loginError" style="color:#fda4af;font-size:12px;margin:8px 0 0" hidden></p>
+      <button class="btn-primary" id="loginBtn" type="submit" style="width:100%;margin-top:14px">Entrar</button>
+    </form>
+  </div>
+
+  <!-- ═══ PANEL ═══ -->
+  <div id="panelView" hidden>
+    <header class="topbar">
+      <div class="brand">ciberdelia<span class="brand-caret">_</span> · <b>EDITOR DE AVATARES</b></div>
+      <div class="row">
+        <a class="navlink" href="/objetos.html">🎨 Editor de objetos</a>
+        <a class="navlink" href="/editor.html">🎪 Editor de sala</a>
+        <a class="navlink" href="/config.html">⚙️ Admin config</a>
+        <span class="pill" id="dirtyPill">sin cambios</span>
+        <button class="logout" id="logoutBtn" type="button">Salir</button>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <div class="editor-grid">
+
+        <!-- ── canvas de píxeles ── -->
+        <section class="card canvas-card">
+          <div class="canvas-head">
+            <h2 id="canvasTitle">🎭 Cara</h2>
+            <div class="row">
+              <button class="btn-small" id="zoomOutBtn" type="button">−</button>
+              <span class="pill" id="zoomPill">100%</span>
+              <button class="btn-small" id="zoomInBtn" type="button">＋</button>
+              <button class="btn-small" id="zoomFitBtn" type="button" title="Ajustar">⛶</button>
+              <button class="btn-small" id="gridToggleBtn" type="button" title="Mostrar/ocultar la grilla">#</button>
+            </div>
+          </div>
+
+          <div class="tabs" style="margin-top:10px" role="tablist" aria-label="Dirección">
+            <button class="tab active" data-frame="s" type="button">Frente (s)</button>
+            <button class="tab" data-frame="n" type="button">Espalda (n)</button>
+            <button class="tab" data-frame="e" type="button">Perfil (e)</button>
+          </div>
+
+          <div class="tool-row">
+            <button class="tool active" data-tool="brush" type="button">✏️ Pincel</button>
+            <button class="tool" data-tool="fill" type="button">🪣 Relleno</button>
+            <button class="tool" data-tool="eraser" type="button">⌧ Borrador</button>
+            <span class="tool-sep"></span>
+            <button class="btn-small" id="undoBtn" type="button" title="Ctrl+Z">↶ Deshacer</button>
+            <button class="btn-small" id="clearBtn" type="button">🧹 Vaciar</button>
+          </div>
+
+          <div class="pixel-holder" id="pixelHolder">
+            <canvas id="pixelCanvas"></canvas>
+            <div class="canvas-hint">Click/arrastre = pintar · botón derecho = borrar · rueda = zoom</div>
+          </div>
+          <div class="canvas-status" id="canvasStatus">
+            <span class="brush-chip">Pincel: <span class="chip" id="brushChip"></span> <span id="brushLabel"></span></span>
+          </div>
+
+          <div class="preview-card" style="margin-top:12px;border-top:1px solid rgba(148,163,184,.08);padding-top:12px">
+            <canvas id="avatarPreview" width="130" height="169" aria-label="Vista previa del avatar"></canvas>
+            <div class="preview-meta">
+              <span class="preview-label">Vista previa (con torso camiseta)</span>
+              <label class="f" for="skinSelect" style="margin:0">Piel</label>
+              <select id="skinSelect"></select>
+              <p class="hint">La piel (índice <code>1</code>) se remapea con el tono elegido: lo que pintes con ese índice sigue al jugador. El perfil mirando a la izquierda usa «e» reflejado (como en el juego).</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ── controles ── -->
+        <aside class="side">
+
+          <div class="card">
+            <div class="row" style="justify-content:space-between">
+              <h2>🎭 Caritas <span class="pal-count" id="headCount"></span></h2>
+            </div>
+            <div class="head-list" id="headList"></div>
+          </div>
+
+          <div class="card">
+            <h2>✏️ Propiedades</h2>
+            <label class="f" for="headName">Nombre</label>
+            <input id="headName" type="text" autocomplete="off" maxlength="40" />
+            <p class="hint">El nombre solo lo ven los admins; en el juego el avatar no muestra textos.</p>
+          </div>
+
+          <div class="card">
+            <div class="row" style="justify-content:space-between">
+              <h2>🎨 Paleta (12 índices)</h2>
+            </div>
+            <div class="palette" id="paletteList"></div>
+            <p class="hint"><code>-1</code> = transparente. El índice <code>1</code> es la <b>piel</b> (variable). El resto son <b>estáticos</b>: ojos, boca, pelo, sombras. Cambiar un color aquí re-hornea todos los sprites que lo usan.</p>
+          </div>
+
+          <div class="card save-card">
+            <button id="saveBtn" class="btn-primary" type="button" style="width:100%">💾 Guardar personajes</button>
+            <div class="row">
+              <button id="reloadBtn" type="button">↻ Recargar</button>
+              <button id="exportBtn" type="button">⬇ Exportar JSON</button>
+            </div>
+            <button id="restoreBtn" type="button" class="btn-danger" style="width:100%">↺ Restablecer originales</button>
+            <p class="hint"><b>Guardar</b> valida y persiste en Storage; al guardar, <b>todos los clientes re-hornean en vivo</b> ✨ · <code>Ctrl+Z</code> deshace · <b>Restablecer</b> reemplaza todo por el arte original del repo (pide confirmación).</p>
+            <div id="saveStatus" class="status"></div>
+          </div>
+
+        </aside>
+      </div>
+    </div>
+  </div>
+
+<script src="/env.js"></script>
+<script type="module">
+'use strict';
+
+/* ════════════════════════════════════════════════════════════════
+   EDITOR DE AVATARES — las caritas (heads) de characters.json en Storage
+   (vía /admin/characters). Edita píxeles estáticos + paleta; el índice 1
+   (piel) es el único variable. Validación final en el servidor.
+   ════════════════════════════════════════════════════════════════ */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const HEAD_W = 10, HEAD_H = 6;
+const HEX6 = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+// ── auth (mismo token que el resto del admin) ──────────
+const tokenStore = {
+  get: () => { try { return window.sessionStorage.getItem('vpp.admin') || ''; } catch { return ''; } },
+  set: t => { try { window.sessionStorage.setItem('vpp.admin', t); } catch {} },
+  clear: () => { try { window.sessionStorage.removeItem('vpp.admin'); } catch {} },
+};
+const api = async (path, { method = 'GET', body } = {}) => {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      'Authorization': 'Bearer ' + tokenStore.get(),
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch { /* vacío */ }
+  if (!res.ok) {
+    const err = new Error((data && data.error) || ('HTTP ' + res.status));
+    err.status = res.status;
+    err.details = data && data.details;
+    throw err;
+  }
+  return data;
+};
+
+const deepCopy = o => JSON.parse(JSON.stringify(o));
+const normalizeHex = c => {
+  if (!HEX6.test(c)) return '#000000';
+  if (c.length === 4) return '#' + [...c.slice(1)].map(ch => ch + ch).join('');
+  return c;
+};
+/* filas de head → arrays de ints (el repo las guarda como strings "0,0,2,…";
+   internamente trabajamos con arrays: el juego acepta ambas formas) */
+const normalizeHeads = doc => {
+  for (const h of Object.values(doc?.heads || {})) {
+    for (const k of Object.keys(h.frames || {})) {
+      h.frames[k] = h.frames[k].map(row => (Array.isArray(row) ? row.map(Number) : String(row).split(',').map(n => Number(n))));
+    }
+  }
+};
+const cloneCanonical = doc => {
+  const copy = deepCopy(doc);
+  for (const h of Object.values(copy?.heads || {})) {
+    for (const k of Object.keys(h.frames || {})) {
+      h.frames[k] = h.frames[k].map(row => (Array.isArray(row) ? row : String(row).split(',').map(Number)).join(','));
+    }
+  }
+  return copy;
+};
+
+// ── estado ─────────────────────────────────────────────
+const state = {
+  doc: null,           // characters efectivo (storage)
+  seed: null,          // copia prístina del repo (para Restablecer)
+  headId: 'rori',
+  frame: 's',
+  tool: 'brush',
+  brush: 2,
+  zoom: 34,
+  showGrid: true,
+  dirty: false,
+  undoStack: [],
+};
+
+const canvas = $('#pixelCanvas');
+const ctx = canvas.getContext('2d');
+const holder = $('#pixelHolder');
+
+const headDef = () => state.doc?.heads?.[state.headId] || null;
+const frameRows = () => headDef()?.frames?.[state.frame] || null;
+
+const setSaveStatus = (msg, kind = '') => {
+  const el = $('#saveStatus');
+  el.textContent = msg || '';
+  el.className = 'status ' + kind;
+};
+const markDirty = light => {
+  state.dirty = true;
+  const pill = $('#dirtyPill');
+  pill.textContent = 'cambios sin guardar';
+  pill.className = 'pill dirty';
+  if (light) { renderPixelCanvas(); renderPreview(); updateBrushChip(); renderHeadList(); return; }
+  renderAll();
+};
+const markSaved = () => {
+  state.dirty = false;
+  const pill = $('#dirtyPill');
+  pill.textContent = 'guardado ✓';
+  pill.className = 'pill saved';
+};
+const pushUndo = () => {
+  state.undoStack.push(JSON.stringify(state.doc));
+  if (state.undoStack.length > 60) state.undoStack.shift();
+};
+const undo = () => {
+  const prev = state.undoStack.pop();
+  if (!prev) { $('#canvasStatus').textContent = 'Nada que deshacer.'; return; }
+  state.doc = JSON.parse(prev);
+  normalizeHeads(state.doc);
+  if (!headDef()) state.headId = Object.keys(state.doc.heads || {})[0] ?? null;
+  state.brush = clamp(state.brush, 0, (headDef()?.palette.length ?? 1) - 1);
+  markDirty();
+};
+
+// ── bake de caritas y preview compuesto (misma lógica que el juego) ──
+function paintLayer(rows, palette, skinHex, scale, offsetY, mirror, ctx2) {
+  const h = rows.length;
+  const w = Math.max(...rows.map(r => r.length), 0);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < rows[y].length; x++) {
+      const idx = rows[y][x];
+      if (idx === -1 || idx == null) continue;
+      let color = palette[idx];
+      if (idx === 1 && skinHex) color = skinHex;
+      if (!color || color === '-1') continue;
+      const dx = mirror ? (w - 1 - x) : x;
+      ctx2.fillStyle = color;
+      ctx2.fillRect(dx * scale, (offsetY + y) * scale, scale, scale);
+    }
+  }
+}
+const parseRows = rows => rows.map(row => (Array.isArray(row) ? row.map(Number) : String(row).split(',').map(Number)));
+function bakeHeadThumb(head, scale = 6) {
+  const rows = parseRows(head.frames?.s || []);
+  const c = document.createElement('canvas');
+  c.width = HEAD_W * scale; c.height = HEAD_H * scale;
+  const c2 = c.getContext('2d');
+  paintLayer(rows, head.palette, head.palette[1], scale, 0, false, c2);
+  return c;
+}
+function bakeAvatarPreview(headId, skinHex, scale = 13) {
+  const doc = state.doc;
+  const head = doc?.heads?.[headId];
+  const c = document.createElement('canvas');
+  c.width = HEAD_W * scale; c.height = 13 * scale;
+  const c2 = c.getContext('2d');
+  c2.imageSmoothingEnabled = false;
+  // torso: camiseta ladrillo del cuerpo correspondiente (o mora), filas 6-12
+  const bodyBase = (headId === 'rori' || headId === 'mora') ? headId : 'mora';
+  const body = (doc?.characters || []).find(ch => ch.id === `${bodyBase}-tee-ladrillo`);
+  const ladrillo = (doc?.outfitColors || []).find(c2x => c2x.id === 'ladrillo') || { hex: '#a9441f', accent: '#fb923c', shade: '#6e2c12' };
+  if (body?.frames?.idle_s) {
+    const torsoRows = parseRows(body.frames.idle_s).slice(6);
+    const bodyPalette = body.palette.map((col, i) => (i === 3 ? ladrillo.hex : i === 6 ? ladrillo.accent : i === 7 ? ladrillo.shade : col));
+    paintLayer(torsoRows, bodyPalette, skinHex, scale, 6, false, c2);
+  }
+  if (head?.frames?.s) {
+    paintLayer(parseRows(head.frames.s), head.palette, skinHex, scale, 0, false, c2);
+  }
+  return c;
+}
+
+// ── render principal ───────────────────────────────────
+function renderPixelCanvas() {
+  const rows = frameRows();
+  const head = headDef();
+  const z = state.zoom;
+  if (!rows || !head) { canvas.width = 1; canvas.height = 1; $('#canvasTitle').textContent = '🎭 Sin cara'; return; }
+  canvas.width = HEAD_W * z;
+  canvas.height = HEAD_H * z;
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < HEAD_H; y++) {
+    for (let x = 0; x < HEAD_W; x++) {
+      const idx = rows[y]?.[x];
+      if (idx === -1 || idx == null) continue;
+      const color = head.palette[idx];
+      if (!color || color === '-1') continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(x * z, y * z, z, z);
+    }
+  }
+  if (state.showGrid) {
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= HEAD_W; x++) { ctx.beginPath(); ctx.moveTo(x * z + .5, 0); ctx.lineTo(x * z + .5, canvas.height); ctx.stroke(); }
+    for (let y = 0; y <= HEAD_H; y++) { ctx.beginPath(); ctx.moveTo(0, y * z + .5); ctx.lineTo(canvas.width, y * z + .5); ctx.stroke(); }
+  }
+  $('#zoomPill').textContent = Math.round((z / 18) * 100) + '%';
+  $('#canvasTitle').textContent = `🎭 ${head.name || state.headId} — ${state.frame === 's' ? 'frente' : state.frame === 'n' ? 'espalda' : 'perfil'}`;
+}
+
+function renderPreview() {
+  const c = $('#avatarPreview');
+  const c2 = c.getContext('2d');
+  c2.clearRect(0, 0, c.width, c.height);
+  c2.imageSmoothingEnabled = false;
+  const skin = $('#skinSelect').value || '#f3c39a';
+  const baked = bakeAvatarPreview(state.headId, skin, 13);
+  c2.drawImage(baked, 0, 0);
+}
+
+function renderHeadList() {
+  const host = $('#headList');
+  host.innerHTML = '';
+  if (!state.doc?.heads) return;
+  for (const [id, head] of Object.entries(state.doc.heads)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'head-item' + (id === state.headId ? ' active' : '');
+    const cv = bakeHeadThumb(head, 6);
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = head.name || id;
+    const idf = document.createElement('div');
+    idf.className = 'id';
+    idf.textContent = id;
+    meta.append(nm, idf);
+    btn.append(cv, meta);
+    btn.addEventListener('click', () => {
+      if (state.dirty && !window.confirm('Hay cambios sin guardar. ¿Cambiar de cara y descartarlos?')) return;
+      state.headId = id;
+      state.brush = clamp(state.brush, 0, head.palette.length - 1);
+      state.undoStack = [];
+      state.dirty = false;
+      $('#dirtyPill').textContent = 'sin cambios';
+      $('#dirtyPill').className = 'pill';
+      $('#headName').value = head.name || id;
+      renderAll();
+    });
+    host.append(btn);
+  }
+  $('#headCount').textContent = `· ${Object.keys(state.doc.heads).length} cara(s)`;
+}
+
+function renderPalette() {
+  const head = headDef();
+  const host = $('#paletteList');
+  host.innerHTML = '';
+  if (!head) return;
+  head.palette.forEach((color, i) => {
+    const row = document.createElement('div');
+    row.className = 'pal-row' + (state.brush === i ? ' active' : '');
+    row.addEventListener('click', e => {
+      if (e.target.tagName === 'INPUT') return;
+      state.brush = i;
+      renderPalette();
+      updateBrushChip();
+    });
+    const idx = document.createElement('span');
+    idx.className = 'pal-idx';
+    idx.textContent = i;
+    row.append(idx);
+    if (color === '-1') {
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'pal-transp';
+      t.title = 'Transparente';
+      t.addEventListener('click', () => { state.brush = i; renderPalette(); updateBrushChip(); });
+      row.append(t);
+      const lbl = document.createElement('span');
+      lbl.textContent = 'transparente';
+      lbl.style.cssText = 'font-size:11px;color:var(--muted)';
+      row.append(lbl);
+    } else {
+      const input = document.createElement('input');
+      input.type = 'color';
+      input.value = normalizeHex(color);
+      input.addEventListener('input', () => {
+        head.palette[i] = input.value; // el juego acepta #rrggbb
+        markDirty(true);
+      });
+      input.addEventListener('focus', () => { state.brush = i; renderPalette(); updateBrushChip(); });
+      row.append(input);
+      const hex = document.createElement('code');
+      hex.textContent = color;
+      row.append(hex);
+    }
+    if (i === 1) {
+      const badge = document.createElement('span');
+      badge.className = 'pal-badge';
+      badge.textContent = 'PIEL · VARIABLE';
+      badge.title = 'Sigue el tono de piel elegido en el juego';
+      row.append(badge);
+    }
+    host.append(row);
+  });
+}
+
+function updateBrushChip() {
+  const head = headDef();
+  const chip = $('#brushChip');
+  if (!head) return;
+  const idx = state.brush;
+  const color = head.palette[idx];
+  chip.style.background = !color || color === '-1'
+    ? 'repeating-conic-gradient(#1c1c2a 0% 25%, #12121c 0% 50%) 0 0 / 8px 8px'
+    : color;
+  $('#brushLabel').textContent = idx === 1 ? `índice 1 · piel (variable)` : `índice ${idx}${color === '-1' ? ' · transparente' : ''}`;
+}
+
+function renderAll() {
+  renderHeadList();
+  renderPalette();
+  renderPixelCanvas();
+  renderPreview();
+  updateBrushChip();
+  $('#headName').value = headDef()?.name || '';
+}
+
+// ── pintar ──
+const eventCell = e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - rect.left) / rect.width) * HEAD_W);
+  const y = Math.floor(((e.clientY - rect.top) / rect.height) * HEAD_H);
+  return { x, y };
+};
+const inHead = (x, y) => x >= 0 && y >= 0 && x < HEAD_W && y < HEAD_H;
+
+function paintAt(x, y, stroke) {
+  const rows = frameRows();
+  if (!rows || !inHead(x, y)) return;
+  const target = (state.tool === 'eraser' || stroke?.forceErase) ? -1 : state.brush;
+  if (rows[y][x] === target) return;
+  if (stroke && !stroke.undoPushed) { pushUndo(); stroke.undoPushed = true; } else if (!stroke) pushUndo();
+  rows[y][x] = target;
+  markDirty();
+}
+function floodFill(x, y) {
+  const rows = frameRows();
+  if (!rows || !inHead(x, y)) return;
+  const target = state.tool === 'eraser' ? -1 : state.brush;
+  const from = rows[y][x];
+  if (from === target) return;
+  pushUndo();
+  const stack = [[x, y]];
+  while (stack.length) {
+    const [cx, cy] = stack.pop();
+    if (!inHead(cx, cy) || rows[cy][cx] !== from) continue;
+    rows[cy][cx] = target;
+    stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+  }
+  markDirty();
+}
+
+let stroke = null;
+canvas.addEventListener('pointerdown', e => {
+  const rows = frameRows();
+  if (!rows) return;
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  const { x, y } = eventCell(e);
+  if (e.button === 2) { stroke = { undoPushed: false, forceErase: true }; paintAt(x, y, stroke); return; }
+  if (state.tool === 'fill') { floodFill(x, y); return; }
+  stroke = { undoPushed: false };
+  paintAt(x, y, stroke);
+});
+canvas.addEventListener('pointermove', e => {
+  const rows = frameRows();
+  if (!rows) return;
+  const { x, y } = eventCell(e);
+  const idx = inHead(x, y) ? rows[y][x] : null;
+  updateBrushChip();
+  const idxTxt = idx != null ? ` · índice ${idx}${idx === 1 ? ' · piel' : ''}` : '';
+  $('#canvasStatus').innerHTML = `<span class="brush-chip">Pincel: <span class="chip" id="brushChip"></span> <span id="brushLabel"></span></span> &nbsp;·&nbsp; celda (${x}, ${y})${idxTxt}`;
+  if (stroke) paintAt(x, y, stroke);
+});
+canvas.addEventListener('pointerup', e => { canvas.releasePointerCapture?.(e.pointerId); stroke = null; });
+canvas.addEventListener('pointerleave', () => { stroke = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const dir = e.deltaY > 0 ? -1 : 1;
+  state.zoom = clamp(state.zoom + dir * 2, 10, 60);
+  renderPixelCanvas();
+}, { passive: false });
+
+// ── herramientas ──
+$$('.tool[data-tool]').forEach(btn => btn.addEventListener('click', () => {
+  state.tool = btn.dataset.tool;
+  $$('.tool[data-tool]').forEach(b => b.classList.toggle('active', b === btn));
+}));
+$$('.tab[data-frame]').forEach(btn => btn.addEventListener('click', () => {
+  if (state.frame === btn.dataset.frame) return;
+  state.frame = btn.dataset.frame;
+  $$('.tab[data-frame]').forEach(b => b.classList.toggle('active', b === btn));
+  renderPixelCanvas();
+}));
+$('#undoBtn').addEventListener('click', undo);
+$('#clearBtn').addEventListener('click', () => {
+  const rows = frameRows();
+  if (!rows) return;
+  if (!window.confirm('¿Vaciar todos los píxeles de esta vista?')) return;
+  pushUndo();
+  for (let y = 0; y < HEAD_H; y++) rows[y] = Array(HEAD_W).fill(-1);
+  markDirty();
+});
+$('#gridToggleBtn').addEventListener('click', () => { state.showGrid = !state.showGrid; renderPixelCanvas(); });
+$('#zoomInBtn').addEventListener('click', () => { state.zoom = clamp(state.zoom + 4, 10, 60); renderPixelCanvas(); });
+$('#zoomOutBtn').addEventListener('click', () => { state.zoom = clamp(state.zoom - 4, 10, 60); renderPixelCanvas(); });
+$('#zoomFitBtn').addEventListener('click', () => {
+  const side = Math.min(holder.clientWidth - 40, holder.clientHeight - 40);
+  state.zoom = clamp(Math.floor(side / HEAD_W), 10, 60);
+  renderPixelCanvas();
+});
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+});
+
+// ── propiedades ──
+$('#headName').addEventListener('input', e => {
+  const head = headDef();
+  if (!head) return;
+  head.name = e.target.value.slice(0, 40);
+  markDirty(true);
+});
+
+// ── guardar / recargar / exportar / restaurar ──
+async function loadCharacters() {
+  const data = await api('/admin/characters');
+  state.doc = data.characters;
+  state.seed = data.seed || null;
+  normalizeHeads(state.doc);
+  if (state.seed) normalizeHeads(state.seed);
+  if (!state.doc.heads?.[state.headId]) state.headId = Object.keys(state.doc.heads || {})[0] ?? null;
+  state.brush = clamp(state.brush, 0, (headDef()?.palette.length ?? 1) - 1);
+  state.undoStack = [];
+  state.dirty = false;
+  // selector de piel para la vista previa (tonos del propio documento)
+  const skinSel = $('#skinSelect');
+  if (skinSel && !skinSel.options.length) {
+    for (const t of state.doc.skinTones || []) {
+      const opt = document.createElement('option');
+      opt.value = t.hex;
+      opt.textContent = t.name || t.id;
+      skinSel.append(opt);
+    }
+    skinSel.addEventListener('change', () => renderPreview());
+  }
+}
+$('#saveBtn').addEventListener('click', async () => {
+  setSaveStatus('Guardando…');
+  $('#saveBtn').disabled = true;
+  try {
+    const payload = cloneCanonical(state.doc); // filas de head como strings, listas para el juego
+    const result = await api('/admin/characters', { method: 'PUT', body: { characters: payload } });
+    state.doc = result.characters;
+    normalizeHeads(state.doc);
+    state.undoStack = [];
+    state.dirty = false;
+    $('#dirtyPill').textContent = 'guardado ✓';
+    $('#dirtyPill').className = 'pill saved';
+    renderAll();
+    setSaveStatus('Guardado ✓ — todos los clientes re-hornean los sprites en vivo ✨', 'ok');
+  } catch (e) {
+    setSaveStatus('No se pudo guardar: ' + (e.details ? e.details.join(' · ') : e.message), 'err');
+  } finally {
+    $('#saveBtn').disabled = false;
+  }
+});
+$('#reloadBtn').addEventListener('click', async () => {
+  if (state.dirty && !window.confirm('Hay cambios sin guardar. ¿Recargar desde el servidor y descartarlos?')) return;
+  setSaveStatus('Recargando…');
+  try {
+    await loadCharacters();
+    renderAll();
+    markSaved();
+    setSaveStatus('Cargado del servidor ✓', 'ok');
+  } catch (e) {
+    setSaveStatus('No se pudo recargar: ' + e.message, 'err');
+  }
+});
+$('#restoreBtn').addEventListener('click', async () => {
+  if (!state.seed) { setSaveStatus('El servidor no devolvió la copia original.', 'err'); return; }
+  if (!window.confirm('Esto reemplaza TODOS los personajes por el arte original del repo (pierde las ediciones guardadas). ¿Seguir?')) return;
+  setSaveStatus('Restableciendo…');
+  $('#restoreBtn').disabled = true;
+  try {
+    const result = await api('/admin/characters', { method: 'PUT', body: { characters: cloneCanonical(state.seed) } });
+    state.doc = result.characters;
+    normalizeHeads(state.doc);
+    state.undoStack = [];
+    state.dirty = false;
+    renderAll();
+    markSaved();
+    setSaveStatus('Arte original restaurado ✓ — los clientes se actualizan en vivo.', 'ok');
+  } catch (e) {
+    setSaveStatus('No se pudo restablecer: ' + (e.details ? e.details.join(' · ') : e.message), 'err');
+  } finally {
+    $('#restoreBtn').disabled = false;
+  }
+});
+$('#exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(cloneCanonical(state.doc), null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'characters.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+// ── login / init ──
+const loginView = $('#loginView');
+const panelView = $('#panelView');
+const showLogin = () => { loginView.hidden = false; panelView.hidden = true; };
+const showPanel = () => { loginView.hidden = true; panelView.hidden = false; };
+
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const token = $('#tokenInput').value.trim();
+  if (!token) return;
+  $('#loginError').hidden = true;
+  $('#loginBtn').disabled = true;
+  tokenStore.set(token);
+  try {
+    await api('/admin/characters'); // ping con auth
+    showPanel();
+    await boot();
+  } catch (err) {
+    tokenStore.clear();
+    $('#loginError').textContent = err.status === 503
+      ? 'El servidor no tiene ADMIN_TOKEN definido: la API admin está deshabilitada.'
+      : 'Token inválido o expirado.';
+    $('#loginError').hidden = false;
+  } finally {
+    $('#loginBtn').disabled = false;
+  }
+});
+$('#logoutBtn').addEventListener('click', () => { tokenStore.clear(); showLogin(); });
+
+async function boot() {
+  try {
+    await loadCharacters();
+  } catch (e) {
+    setSaveStatus('No se pudo cargar characters.json: ' + (e.details ? e.details.join(' · ') : e.message), 'err');
+    return;
+  }
+  renderAll();
+  markSaved();
+}
+
+(async function init() {
+  if (tokenStore.get()) { showPanel(); boot(); } else showLogin();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>Ciberdelia — Editor de sala</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎪</text></svg>" />
+  <style>
+    :root {
+      --bg:#0b0b12; --panel:#141422; --panel2:#1a1a2e; --border:rgba(148,163,184,.18);
+      --text:#e2e8f0; --muted:#94a3b8; --cyan:#22d3ee; --pink:#f472b6; --green:#34d399; --red:#fb7185; --yellow:#fbbf24;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+      font-family: ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:12px;
+      padding:12px 20px; border-bottom:1px solid var(--border); background:rgba(10,10,18,.75);
+      position:sticky; top:0; z-index:10; backdrop-filter:blur(10px); }
+    .brand { font-family: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace; font-weight:700; letter-spacing:.08em; font-size:13px; color:#34f5a5; white-space:nowrap; text-shadow: 0 0 10px rgba(52,245,165,.5); }
+    .brand b { color:var(--pink); }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 18px 16px 60px; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:16px; }
+    h1,h2,h3 { margin:0; }
+    h2 { font-size:15px; }
+    .login-card { max-width:420px; margin: 8vh auto 0; background:var(--panel); border:1px solid var(--border);
+      border-radius:18px; padding:26px 24px; }
+    .login-title { font-size:22px; font-weight:900; }
+    .login-sub { color:var(--muted); font-size:13px; margin:8px 0 16px; }
+    label.f { display:block; font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:12px 2px 6px; }
+    input[type=text], input[type=password], input[type=number], select, textarea {
+      width:100%; min-height:42px; border-radius:10px; border:1px solid var(--border);
+      background:var(--panel2); color:var(--text); padding:9px 12px; font-size:15px; outline:none; }
+    input:focus, select:focus, textarea:focus { border-color:var(--cyan); box-shadow:0 0 0 3px rgba(34,211,238,.18); }
+    input[type=color] { min-height:42px; padding:4px; cursor:pointer; }
+    input[type=range] { accent-color: var(--cyan); }
+    button { min-height:42px; border-radius:10px; border:1px solid var(--border); background:var(--panel2);
+      color:var(--text); font-weight:700; font-size:14px; padding:8px 14px; cursor:pointer; }
+    button:hover { border-color:var(--cyan); }
+    button:disabled { opacity:.5; cursor:default; }
+    .btn-primary { background:linear-gradient(100deg, var(--cyan), #67e8f9); color:#04131a; border:0; }
+    .btn-danger { border-color:rgba(251,113,133,.5); color:#fecdd3; }
+    .btn-small { min-height:34px; font-size:12px; padding:4px 12px; }
+    .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .status { margin-top:10px; font-size:13px; min-height:20px; }
+    .status.ok { color:#a7f3d0; }
+    .status.err { color:#fda4af; }
+    .hint { color:var(--muted); font-size:11.5px; margin:8px 0 0; line-height:1.35; }
+    .pill { font-size:11px; font-weight:800; color:var(--muted); border:1px solid var(--border);
+      border-radius:999px; padding:3px 10px; white-space:nowrap; }
+    .pill.dirty { color:#fde68a; border-color:rgba(251,191,36,.45); }
+    .pill.saved { color:#a7f3d0; border-color:rgba(52,211,153,.45); }
+    .navlink { color:var(--muted); text-decoration:none; font-size:12px; font-weight:700;
+      border:1px solid var(--border); border-radius:999px; padding:6px 12px; }
+    .navlink:hover { color:var(--cyan); border-color:var(--cyan); }
+    .logout { background:transparent; border:0; color:var(--muted); min-height:36px; }
+    code { background:var(--panel2); border:1px solid var(--border); border-radius:6px; padding:1px 6px; font-size:12px; }
+
+    /* ── layout editor ── */
+    .editor-grid { display:grid; grid-template-columns: minmax(0,1fr) 340px; gap:16px; margin-top:16px; align-items:start; }
+    @media (max-width: 1060px) { .editor-grid { grid-template-columns: 1fr; } }
+    .side { display:flex; flex-direction:column; gap:14px; }
+    .canvas-card { display:flex; flex-direction:column; padding:14px; }
+    .canvas-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+    .tabs { display:flex; gap:6px; }
+    .tab { border-radius:10px; min-height:38px; font-size:13px; }
+    .tab.active { border-color:var(--cyan); color:var(--cyan); background:rgba(34,211,238,.08); }
+    .tool-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px;
+      border-top:1px solid rgba(148,163,184,.08); border-bottom:1px solid rgba(148,163,184,.08); padding:8px 0; }
+    .tool { min-height:38px; font-size:13px; padding:6px 12px; }
+    .tool.active { border-color:var(--pink); color:#fbcfe8; background:rgba(244,114,182,.1); }
+    .tool-sep { width:1px; height:26px; background:var(--border); margin:0 2px; }
+    .canvas-holder { position:relative; width:100%; height:min(66vh, 640px); min-height:380px;
+      border-radius:12px; border:1px solid var(--border); background:
+        radial-gradient(1200px 500px at 50% -10%, rgba(244,114,182,.08), transparent 60%),
+        #08080f; overflow:hidden; }
+    #roomCanvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+    .canvas-hint { position:absolute; left:12px; bottom:10px; font-size:11px; color:var(--muted);
+      background:rgba(8,8,16,.55); border:1px solid rgba(148,163,184,.15); padding:4px 10px; border-radius:8px; pointer-events:none; }
+    .canvas-status { min-height:20px; font-size:12.5px; color:var(--muted); margin-top:8px; }
+
+    /* ── pool browser ── */
+    .pool-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:8px; margin-top:8px; max-height:260px; overflow:auto; padding:2px; }
+    .pool-item { display:flex; flex-direction:column; align-items:center; gap:4px; padding:6px 4px; border-radius:10px;
+      border:1px solid var(--border); background:var(--panel2); cursor:pointer; font-size:10px; color:var(--muted); text-align:center; line-height:1.15; }
+    .pool-item:hover { border-color:var(--cyan); }
+    .pool-item.active { border-color:var(--pink); box-shadow:0 0 0 2px rgba(244,114,182,.35); color:#fbcfe8; }
+    .pool-item canvas { image-rendering:pixelated; height:44px; width:auto; max-width:100%; }
+    .pool-item .count { font-size:9px; color:var(--cyan); min-height:10px; }
+    .search { min-height:38px; font-size:14px; }
+    .placed-panel { border-top:1px solid rgba(148,163,184,.12); margin-top:10px; padding-top:10px; }
+    .placed-panel h3 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+
+    /* ── tema ── */
+    .color-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:10px; }
+    .color-grid label { font-size:11px; color:var(--muted); display:flex; flex-direction:column; gap:4px; }
+    .strength-row { display:flex; align-items:center; gap:10px; margin-top:10px; }
+    .strength-row output { min-width:38px; text-align:right; font-variant-numeric:tabular-nums; color:var(--cyan); font-weight:800; }
+
+    /* ── pincel de piso ── */
+    .floor-pick { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:8px; }
+    .floor-swatch { border:1px solid var(--border); border-radius:10px; padding:8px 4px 6px; display:flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; background:var(--panel2); font-size:10px; color:var(--muted); }
+    .floor-swatch.active { border-color:var(--cyan); box-shadow:0 0 0 2px rgba(34,211,238,.3); color:#cffafe; }
+    .floor-swatch canvas { image-rendering:pixelated; }
+
+    .save-card { display:flex; flex-direction:column; gap:10px; }
+    .save-card .row { justify-content:space-between; }
+    .grid-inputs { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end; }
+    .grid-inputs label { font-size:11px; color:var(--muted); display:flex; flex-direction:column; gap:4px; }
+    @media (max-width:480px) { .grid-inputs { grid-template-columns:1fr 1fr; } .grid-inputs button { grid-column:span 2; } }
+    .check { display:flex; align-items:center; gap:8px; min-height:38px; margin-top:8px; font-size:13px; }
+    .check input { width:20px; height:20px; accent-color:var(--cyan); }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ LOGIN ═══ -->
+  <div id="loginView" class="login-card" hidden>
+    <h1 class="login-title">🎪 Editor de sala</h1>
+    <p class="login-sub">Editor visual de la sala (piso, tema, decoración, spawn). Guarda en el servidor y los clientes reconstruyen la sala en vivo. Requiere el token admin (<code>ADMIN_TOKEN</code>).</p>
+    <form id="loginForm" autocomplete="off">
+      <label class="f" for="tokenInput">Token</label>
+      <input id="tokenInput" type="password" placeholder="••••••••••••" autocomplete="current-password" />
+      <p id="loginError" class="field-error" style="color:#fda4af;font-size:12px;margin:8px 0 0" hidden></p>
+      <button class="btn-primary" id="loginBtn" type="submit" style="width:100%;margin-top:14px">Entrar</button>
+    </form>
+  </div>
+
+  <!-- ═══ EDITOR ═══ -->
+  <div id="panelView" hidden>
+    <header class="topbar">
+      <div class="brand">ciberdelia<span class="brand-caret">_</span> · EDITOR DE SALA</div>
+      <div class="row">
+        <a class="navlink" href="/objetos.html">🎨 Objetos</a>
+        <a class="navlink" href="/config.html">⚙️ Admin config</a>
+        <span class="pill" id="dirtyPill">sin cambios</span>
+        <button class="logout" id="logoutBtn" type="button">Salir</button>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <div class="editor-grid">
+
+        <!-- ── canvas ── -->
+        <section class="card canvas-card">
+          <div class="canvas-head">
+            <div class="tabs" id="roomTabs" role="tablist">
+              <button class="tab active" data-room="venue" role="tab">🪩 Sala Principal</button>
+              <button class="tab" data-room="street" role="tab">🌃 La Calle</button>
+            </div>
+            <div class="row">
+              <button class="btn-small" id="zoomOutBtn" type="button" title="Alejar">−</button>
+              <span class="pill" id="zoomPill">100%</span>
+              <button class="btn-small" id="zoomInBtn" type="button" title="Acercar">＋</button>
+              <button class="btn-small" id="zoomFitBtn" type="button" title="Ajustar a la sala">⛶</button>
+            </div>
+          </div>
+
+          <div class="tool-row" id="toolRow">
+            <button class="tool active" data-tool="select" type="button">🖱️ Mover</button>
+            <button class="tool" data-tool="floor" type="button">🟦 Piso</button>
+            <button class="tool" data-tool="decor" type="button">🛋️ Decor</button>
+            <button class="tool" data-tool="spawn" type="button">🚩 Spawn</button>
+            <button class="tool" data-tool="erase" type="button">⌫ Borrar</button>
+            <span class="tool-sep"></span>
+            <button class="btn-small" id="undoBtn" type="button" title="Ctrl+Z">↶ Deshacer</button>
+          </div>
+
+          <div class="canvas-holder" id="canvasHolder">
+            <canvas id="roomCanvas"></canvas>
+            <div class="canvas-hint" id="canvasHint">Arrastrá el fondo para mover · rueda = zoom · Click = actuar</div>
+          </div>
+          <div class="canvas-status" id="canvasStatus"></div>
+        </section>
+
+        <!-- ── controles ── -->
+        <aside class="side">
+
+          <div class="card">
+            <h2>📐 Grilla</h2>
+            <div class="grid-inputs" style="margin-top:10px">
+              <label>Columnas
+                <input id="gridCols" type="number" min="8" max="48" step="1" value="24" />
+              </label>
+              <label>Filas
+                <input id="gridRows" type="number" min="6" max="36" step="1" value="20" />
+              </label>
+              <button id="applyGridBtn" class="btn-primary" type="button">Aplicar</button>
+            </div>
+            <p class="hint">La grilla vive en el <b>config</b> (geometría estructural). Al aplicarla, la sala se recarga en vivo para todos. Lo que quede fuera de la grilla se ignora (no se borra).</p>
+          </div>
+
+          <div class="card">
+            <h2>🎨 Tema</h2>
+            <label class="f" for="themeFloorSprite">Piso por defecto</label>
+            <select id="themeFloorSprite">
+              <option value="floor_neon">Neón</option>
+              <option value="floor_checkers">Pista (damero)</option>
+              <option value="floor_asphalt">Asfalto</option>
+              <option value="floor_dark">Oscuro</option>
+              <option value="floor_strobe">Strobe (reactivo al audio 🎉)</option>
+            </select>
+            <div class="color-grid">
+              <label>Piso<input id="themeFloorColor" type="color" value="#15151f" /></label>
+              <label>Paredes<input id="themeWallColor" type="color" value="#171731" /></label>
+              <label>Luz<input id="themeAmbientTint" type="color" value="#2d1f4e" /></label>
+            </div>
+            <div class="strength-row">
+              <span style="font-size:12px;color:var(--muted)">Intensidad de la luz</span>
+              <input id="themeAmbientStrength" type="range" min="0" max="1" step="0.02" value="0.3" style="flex:1" />
+              <output id="themeAmbientStrengthOut">0.30</output>
+            </div>
+          </div>
+
+          <div class="card" id="screenCard" hidden>
+            <h2>📺 Pantalla gigante <span class="pill" style="font-size:10px;margin-left:6px">16:9</span></h2>
+            <label class="check"><input type="checkbox" id="screenEnabled" /><span>Encendida (visible para todos, en vivo)</span></label>
+            <label class="f" for="screenYoutube">YouTube (ID o URL)</label>
+            <input id="screenYoutube" type="text" placeholder="https://www.youtube.com/watch?v=… o ImDJUCoWOkY" autocomplete="off" spellcheck="false" />
+            <div class="grid-inputs" style="margin-top:10px">
+              <label>Posición (tiles)
+                <input id="screenOffset" type="number" min="0" max="47" step="0.5" value="5" />
+              </label>
+            </div>
+            <label class="f" for="screenScale">Tamaño: <output id="screenScaleOut" style="color:var(--cyan)">100</output>% · 100 = 3× el muro</label>
+            <input id="screenScale" type="range" min="10" max="100" step="1" value="100" style="width:100%" />
+            <output id="screenReadout" style="display:block;font-size:12px;color:var(--cyan);margin-top:4px;min-height:16px">…</output>
+            <div class="strength-row" style="margin-top:8px">
+              <span style="font-size:12px;color:var(--muted)">Volumen</span>
+              <input id="screenVolume" type="range" min="0" max="100" step="1" value="80" style="flex:1" />
+              <output id="screenVolumeOut">80</output>
+            </div>
+            <label class="f" for="screenMobile">En móviles</label>
+            <select id="screenMobile">
+              <option value="tap-to-load">tap-to-load (tocan para cargar)</option>
+              <option value="auto">auto (carga sola)</option>
+            </select>
+            <p class="hint">La pantalla va <b>apoyada en el piso del muro de fondo</b>, <b>sobresale por encima del muro</b> y siempre en <b>16:9</b>: el slider de <b>Tamaño</b> la escala desde 10&nbsp;% hasta 3× el muro (100&nbsp;% = gigante, llena el escenario). El ancho sale solo de la proporción del video — no hay que configurar nada más. La <b>Posición</b> la corre sobre el muro. Al guardar, la sala se actualiza en vivo para todos.</p>
+            <button id="screenSaveBtn" class="btn-primary" type="button" style="width:100%;margin-top:10px">💾 Guardar pantalla</button>
+            <div id="screenStatus" class="status"></div>
+          </div>
+
+          <div class="card" id="floorCard" hidden>
+            <h2>🟦 Pincel de piso</h2>
+            <div class="floor-pick" id="floorPick"></div>
+            <label class="check"><input type="checkbox" id="floorBlocked" /><span>Pintar como <b>bloqueada</b> al paso (walkable=false)</span></label>
+            <p class="hint">Click o arrastre pinta. Click sobre una celda con el mismo sprite y bloqueo la quita (vuelve al piso por defecto).</p>
+          </div>
+
+          <div class="card" id="decorCard" hidden>
+            <h2>🛋️ Decor del pool</h2>
+            <input id="decorSearch" class="search" type="text" placeholder="Buscar objeto…" autocomplete="off" />
+            <div class="pool-grid" id="poolGrid"></div>
+            <p class="hint">Elegí un objeto y hacé click en la sala para colocarlo. Click sobre uno colocado = seleccionarlo (arrastralo para moverlo).</p>
+            <div class="placed-panel" id="placedPanel" hidden>
+              <h3>Objeto colocado</h3>
+              <div class="row" style="justify-content:space-between">
+                <div>
+                  <div id="placedName" style="font-weight:800"></div>
+                  <div id="placedWalkable" style="color:var(--muted);font-size:11px"></div>
+                </div>
+                <button id="placedDeleteBtn" class="btn-danger btn-small" type="button">🗑 Borrar</button>
+              </div>
+              <label class="f" for="placedLayer">Capa</label>
+              <select id="placedLayer">
+                <option value="">La del pool (por defecto)</option>
+                <option value="above_floor">Piso (above_floor)</option>
+                <option value="wall">Pared (wall)</option>
+                <option value="ceiling">Techo (ceiling)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card save-card">
+            <button id="saveBtn" class="btn-primary" type="button" style="width:100%">💾 Guardar sala</button>
+            <div class="row">
+              <button id="reloadBtn" type="button">↻ Recargar</button>
+              <button id="exportBtn" type="button">⬇ Exportar JSON</button>
+            </div>
+            <p class="hint">Al guardar, <b>todos los clientes conectados reconstruyen la sala en vivo</b> (sin refrescar) ✨ · <code>Ctrl+Z</code> deshace · <code>Esc</code> cancela selección.</p>
+            <div id="saveStatus" class="status"></div>
+          </div>
+
+        </aside>
+      </div>
+    </div>
+  </div>
+
+<script src="/env.js"></script>
+<script type="module">
+'use strict';
+import { buildWorld } from './src/core/world.js';
+import { objectPool } from './src/core/pool.js';
+import { isoCorner, TILE_W, TILE_H, WALL_H } from './src/core/camera.js';
+
+/* ════════════════════════════════════════════════════════════════
+   EDITOR DE SALA v2 — edita el layout en Storage (vía /admin/room-layout/:id).
+   La grilla vive en el config (vía PATCH /admin/config).
+   El preview usa el MISMO buildWorld() que el juego: lo que ves es lo que se juega.
+   ════════════════════════════════════════════════════════════════ */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const FLOOR_SPRITES = ['floor_neon', 'floor_checkers', 'floor_asphalt', 'floor_dark', 'floor_strobe'];
+const FLOOR_LABEL = { floor_neon: 'Neón', floor_checkers: 'Pista', floor_asphalt: 'Asfalto', floor_dark: 'Oscuro', floor_strobe: 'Strobe' };
+const GRID_LIMITS = { venue: { cols: [8, 48], rows: [6, 36] }, street: { cols: [8, 48], rows: [6, 36] } };
+
+// ── auth (mismo token que el resto del admin) ──────────
+const tokenStore = {
+  get: () => { try { return window.sessionStorage.getItem('vpp.admin') || ''; } catch { return ''; } },
+  set: t => { try { window.sessionStorage.setItem('vpp.admin', t); } catch {} },
+  clear: () => { try { window.sessionStorage.removeItem('vpp.admin'); } catch {} },
+};
+const api = async (path, { method = 'GET', body } = {}) => {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      'Authorization': 'Bearer ' + tokenStore.get(),
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  try { data = await res.json(); } catch { /* vacío */ }
+  if (!res.ok) {
+    const err = new Error((data && data.error) || ('HTTP ' + res.status));
+    err.status = res.status;
+    err.details = data && data.details;
+    throw err;
+  }
+  return data;
+};
+
+// hook de depuración/e2e (mismo patrón que window.__vpp del juego): no lo usa la UI
+window.__editorDebug = null; // se asigna tras declarar state/canvas
+// ── estado ─────────────────────────────────────────────
+const state = {
+  roomId: 'venue',
+  cfg: null,          // config pública completa (grilla manda)
+  layout: null,       // layout en edición (copia local)
+  tool: 'select',
+  floorBrush: 'floor_checkers',
+  floorBlocked: false,
+  placingId: null,    // objeto del pool seleccionado para colocar
+  selectedIdx: null,  // índice en layout.decoration seleccionado
+  hoverCell: null,
+  cam: { x: 0, y: 0, zoom: 1 },
+  dirty: false,
+  undoStack: [],
+  previewWorld: null,
+  previewDirty: true,
+};
+
+const canvas = $('#roomCanvas');
+const ctx = canvas.getContext('2d');
+const holder = $('#canvasHolder');
+window.__editorDebug = {
+  getState: () => state,
+  cellClientPos: (x, y) => {
+    const c = cellCenter(x, y);
+    const rect = canvas.getBoundingClientRect();
+    return { x: rect.left + c.x * state.cam.zoom + state.cam.x, y: rect.top + c.y * state.cam.zoom + state.cam.y };
+  },
+};
+
+// ── helpers de layout ──────────────────────────────────
+const deepCopy = o => JSON.parse(JSON.stringify(o));
+const pushUndo = () => {
+  state.undoStack.push(JSON.stringify(state.layout));
+  if (state.undoStack.length > 60) state.undoStack.shift();
+};
+const undo = () => {
+  const prev = state.undoStack.pop();
+  if (!prev) return setCanvasStatus('Nada que deshacer.');
+  state.layout = JSON.parse(prev);
+  state.selectedIdx = null;
+  markDirty();
+  syncPlacedPanel();
+  setCanvasStatus('Deshecho ↶');
+};
+const markDirty = () => {
+  state.dirty = true;
+  state.previewDirty = true;
+  const pill = $('#dirtyPill');
+  pill.textContent = 'cambios sin guardar';
+  pill.className = 'pill dirty';
+  render();
+  renderPoolGrid();
+};
+const markSaved = () => {
+  state.dirty = false;
+  const pill = $('#dirtyPill');
+  pill.textContent = 'guardada ✓';
+  pill.className = 'pill saved';
+};
+const setCanvasStatus = (msg) => { $('#canvasStatus').textContent = msg || ''; };
+const setSaveStatus = (msg, kind = '') => {
+  const el = $('#saveStatus');
+  el.textContent = msg || '';
+  el.className = 'status ' + kind;
+};
+
+// ── carga ──────────────────────────────────────────────
+async function loadRoomData(roomId) {
+  const [cfgRes, layoutRes] = await Promise.all([
+    fetch('/api/config').then(r => { if (!r.ok) throw new Error('/api/config no disponible'); return r.json(); }),
+    api('/admin/room-layout/' + roomId),
+  ]);
+  state.cfg = cfgRes;
+  state.layout = layoutRes.layout;
+  state.undoStack = [];
+  state.selectedIdx = null;
+  state.placingId = null;
+  state.dirty = false;
+  state.previewDirty = true;
+}
+
+async function switchRoom(roomId) {
+  if (roomId === state.roomId) return;
+  if (state.dirty && !window.confirm('Hay cambios sin guardar en «' + roomLabel(state.roomId) + '». ¿Cambiar de sala y descartarlos?')) return;
+  state.roomId = roomId;
+  $$('#roomTabs .tab').forEach(b => b.classList.toggle('active', b.dataset.room === roomId));
+  setSaveStatus('Cargando…');
+  try {
+    await loadRoomData(roomId);
+    syncAllInputs();
+    fitCamera();
+    markSaved();
+    setSaveStatus('');
+    setCanvasStatus('');
+  } catch (e) {
+    setSaveStatus('No se pudo cargar la sala: ' + e.message, 'err');
+  }
+}
+const roomLabel = id => (id === 'venue' ? 'Sala Principal' : 'La Calle');
+
+// ── buildWorld cacheado (solo re-hornear cuando cambia contenido) ──
+function preview() {
+  if (state.previewDirty || !state.previewWorld) {
+    state.previewWorld = buildWorld(state.roomId, state.cfg, state.layout);
+    state.previewDirty = false;
+  }
+  return state.previewWorld;
+}
+
+// ── cámara ─────────────────────────────────────────────
+function fitCamera() {
+  const w = Math.max(1, holder.clientWidth), h = Math.max(1, holder.clientHeight);
+  const b = preview().bounds;
+  const zoom = clamp(Math.min(w / b.w, h / b.h) * 0.92, 0.15, 2.2);
+  state.cam = { zoom, x: w / 2 - (b.minX + b.maxX) / 2 * zoom, y: h / 2 - (b.minY + b.maxY) / 2 * zoom };
+  updateZoomPill();
+  render();
+}
+const updateZoomPill = () => { $('#zoomPill').textContent = Math.round(state.cam.zoom * 100) + '%'; };
+const screenToWorld = (px, py) => ({ x: (px - state.cam.x) / state.cam.zoom, y: (py - state.cam.y) / state.cam.zoom });
+function worldToCell(wx, wy) {
+  // inversa exacta de isoCorner: iso.x=(x-y)*TILE_W/2 ; iso.y=(x+y)*TILE_H/2
+  const gx = (wx / (TILE_W / 2) + wy / (TILE_H / 2)) / 2;
+  const gy = (wy / (TILE_H / 2) - wx / (TILE_W / 2)) / 2;
+  return { x: Math.floor(gx - 0.5), y: Math.floor(gy - 0.5) };
+}
+const cellCenter = (x, y) => { const c = isoCorner(x + 0.5, y + 0.5); return c; };
+const cellDiamondPath = (c, x, y) => {
+  const p = cellCenter(x, y);
+  c.beginPath();
+  c.moveTo(p.x, p.y - TILE_H / 2);
+  c.lineTo(p.x + TILE_W / 2, p.y);
+  c.lineTo(p.x, p.y + TILE_H / 2);
+  c.lineTo(p.x - TILE_W / 2, p.y);
+  c.closePath();
+};
+
+// ── render ─────────────────────────────────────────────
+function render() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = holder.clientWidth, h = holder.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!state.layout || !state.cfg) return;
+
+  const world = preview();
+  ctx.setTransform(dpr * state.cam.zoom, 0, 0, dpr * state.cam.zoom, dpr * state.cam.x, dpr * state.cam.y);
+
+  // sala horneada (el mismo bg que ve el juego)
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(world.bg, world.bounds.minX, world.bounds.minY, world.bounds.w, world.bounds.h);
+
+  // grilla
+  ctx.lineWidth = 1 / state.cam.zoom;
+  ctx.strokeStyle = 'rgba(226,232,240,0.13)';
+  for (let y = 0; y <= world.rows; y++) {
+    const a = isoCorner(0, y), b = isoCorner(world.cols, y);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  for (let x = 0; x <= world.cols; x++) {
+    const a = isoCorner(x, 0), b = isoCorner(x, world.rows);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+
+  // celda bloqueada por piso: puntitos rojos discretos
+  for (const t of state.layout.tiles || []) {
+    if (t.walkable === false && inGrid(t.x, t.y)) {
+      const p = cellCenter(t.x, t.y);
+      ctx.fillStyle = 'rgba(251,113,133,0.85)';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.2 / state.cam.zoom + 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // pantalla gigante (16:9, apoyada en el piso) — preview del que se juega
+  if (state.roomId === 'venue') {
+    const scr = state.cfg?.rooms?.venue?.screen;
+    if (scr?.enabled) {
+      const g = screenGeom();
+      const e2 = screenEffective(true);
+      const a = isoCorner(e2.off, 0), b = isoCorner(e2.off + e2.w, 0);
+      const baseY = 0; // apoyada en el piso del muro
+      const topY = -(e2.h * g.unitPx);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y + baseY);
+      ctx.lineTo(b.x, b.y + baseY);
+      ctx.lineTo(b.x, b.y + topY);
+      ctx.lineTo(a.x, a.y + topY);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(4, 8, 18, 0.92)';
+      ctx.shadowColor = scr.youtubeId ? 'rgba(34,211,238,0.55)' : 'rgba(251,191,36,0.5)';
+      ctx.shadowBlur = 22;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 3.5 / state.cam.zoom + 1.5;
+      ctx.strokeStyle = scr.youtubeId ? '#22d3ee' : '#fbbf24';
+      ctx.setLineDash(scr.youtubeId ? [] : [7 / state.cam.zoom + 3, 5 / state.cam.zoom + 2]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // bulones
+      ctx.fillStyle = '#94a3b8';
+      const rr = 2.2 / state.cam.zoom + 1.2;
+      for (const [px, py] of [[a.x, a.y + topY], [b.x, b.y + topY], [a.x, a.y + baseY], [b.x, b.y + baseY]]) {
+        ctx.beginPath(); ctx.arc(px, py, rr, 0, Math.PI * 2); ctx.fill();
+      }
+      // etiqueta
+      const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2 + topY / 2;
+      ctx.fillStyle = scr.youtubeId ? '#a5f3fc' : '#fde68a';
+      const quadW = Math.hypot(b.x - a.x, b.y - a.y);
+      ctx.font = `700 ${Math.max(6, Math.min(11 / state.cam.zoom + 7, quadW / 8.5))}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = '#000'; ctx.shadowBlur = 6;
+      ctx.fillText(scr.youtubeId ? `📺 PANTALLA · ${Math.round(e2.h / e2.wallH * 10) / 10}× MURO` : '📺 FALTA VIDEO', midX, midY);
+      ctx.restore();
+    }
+  }
+
+  // spawn(s): bandera
+  for (const s of state.layout.spawns || []) {
+    if (!inGrid(s.x, s.y)) continue;
+    const p = cellCenter(s.x, s.y);
+    ctx.save();
+    ctx.translate(p.x, p.y - 10);
+    ctx.font = '20px system-ui';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+    ctx.fillText('🚩', 0, 0);
+    ctx.restore();
+  }
+
+  // hover
+  if (state.hoverCell && inGrid(state.hoverCell.x, state.hoverCell.y)) {
+    cellDiamondPath(ctx, state.hoverCell.x, state.hoverCell.y);
+    ctx.fillStyle = state.tool === 'erase' ? 'rgba(251,113,133,0.30)' : 'rgba(34,211,238,0.28)';
+    ctx.fill();
+    ctx.strokeStyle = state.tool === 'erase' ? '#fb7185' : '#22d3ee';
+    ctx.lineWidth = 2 / state.cam.zoom;
+    ctx.stroke();
+  }
+
+  // decor seleccionado: rombo + nombre
+  const sel = state.selectedIdx != null ? state.layout.decoration?.[state.selectedIdx] : null;
+  if (sel && inGrid(sel.x, sel.y)) {
+    cellDiamondPath(ctx, sel.x, sel.y);
+    ctx.fillStyle = 'rgba(244,114,182,0.25)';
+    ctx.fill();
+    ctx.strokeStyle = '#f472b6';
+    ctx.lineWidth = 2.5 / state.cam.zoom;
+    ctx.stroke();
+    const def = objectPool.getDef(sel.spriteId);
+    ctx.font = '700 11px system-ui';
+    const label = (def && def.name) || sel.spriteId;
+    const p = cellCenter(sel.x, sel.y);
+    const wText = ctx.measureText(label).width + 14;
+    ctx.fillStyle = 'rgba(8,8,16,0.82)';
+    ctx.strokeStyle = 'rgba(244,114,182,0.6)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, p.x - wText / 2, p.y - TILE_H / 2 - 26, wText, 19, 6);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fbcfe8';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, p.x, p.y - TILE_H / 2 - 12.5);
+  }
+}
+const inGrid = (x, y) => {
+  const w = preview();
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < w.cols && y < w.rows;
+};
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+// ── input: puntero ─────────────────────────────────────
+let drag = null; // { kind: 'pan'|'paint'|'moveDecor', ... }
+
+const eventCell = (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const wx = (e.clientX - rect.left - state.cam.x) / state.cam.zoom;
+  const wy = (e.clientY - rect.top - state.cam.y) / state.cam.zoom;
+  return worldToCell(wx, wy);
+};
+const placedAtCell = (x, y) => {
+  const deco = state.layout.decoration || [];
+  for (let i = deco.length - 1; i >= 0; i--) {
+    if (deco[i].x === x && deco[i].y === y) return i;
+  }
+  return -1;
+};
+
+canvas.addEventListener('pointerdown', e => {
+  if (!state.layout) return;
+  canvas.setPointerCapture(e.pointerId);
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+
+  // pan con click derecho o sobre el fondo con herramienta select? (arrastre siempre panea salvo en decor seleccionable)
+  if (e.button === 2 || e.button === 1) {
+    drag = { kind: 'pan', startX: px, startY: py, camX: state.cam.x, camY: state.cam.y };
+    return;
+  }
+
+  const cell = eventCell(e);
+  if (!inGrid(cell.x, cell.y)) {
+    drag = { kind: 'pan', startX: px, startY: py, camX: state.cam.x, camY: state.cam.y };
+    return;
+  }
+
+  if (state.tool === 'floor') {
+    drag = { kind: 'paint', undoPushed: false };
+    paintFloorTile(cell.x, cell.y, drag);
+    return;
+  }
+  if (state.tool === 'erase') {
+    drag = { kind: 'erase', undoPushed: false };
+    eraseAt(cell.x, cell.y, drag);
+    return;
+  }
+  if (state.tool === 'spawn') {
+    pushUndo();
+    state.layout.spawns = [{ x: cell.x, y: cell.y }];
+    setCanvasStatus(`Spawn fijado en (${cell.x}, ${cell.y}) 🚩`);
+    markDirty();
+    return;
+  }
+  // select / decor
+  const hit = placedAtCell(cell.x, cell.y);
+  if (hit >= 0) {
+    state.selectedIdx = hit;
+    drag = { kind: 'moveDecor', idx: hit, moved: false };
+    syncPlacedPanel();
+    render();
+    return;
+  }
+  if (state.tool === 'decor' && state.placingId) {
+    placeDecor(cell.x, cell.y);
+    drag = null;
+    return;
+  }
+  state.selectedIdx = null;
+  syncPlacedPanel();
+  render();
+});
+
+canvas.addEventListener('pointermove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+
+  if (drag?.kind === 'pan') {
+    state.cam.x = drag.camX + (px - drag.startX);
+    state.cam.y = drag.camY + (py - drag.startY);
+    render();
+    return;
+  }
+  const cell = eventCell(e);
+  state.hoverCell = inGrid(cell.x, cell.y) ? cell : null;
+
+  if (drag?.kind === 'paint' && state.hoverCell) { paintFloorTile(cell.x, cell.y, drag); return; }
+  if (drag?.kind === 'erase' && state.hoverCell) { eraseAt(cell.x, cell.y, drag); return; }
+  if (drag?.kind === 'moveDecor' && state.hoverCell) {
+    const item = state.layout.decoration[drag.idx];
+    if (item && (item.x !== cell.x || item.y !== cell.y)) {
+      if (!drag.moved) { pushUndo(); drag.moved = true; }
+      item.x = cell.x; item.y = cell.y;
+      markDirty();
+    }
+    return;
+  }
+  render();
+});
+canvas.addEventListener('pointerup', e => { canvas.releasePointerCapture?.(e.pointerId); drag = null; });
+canvas.addEventListener('pointerleave', () => { state.hoverCell = null; drag = null; render(); });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+  const oldZoom = state.cam.zoom;
+  const factor = Math.exp(-e.deltaY * 0.0012);
+  const newZoom = clamp(oldZoom * factor, 0.15, 2.6);
+  // zoom anclado al cursor
+  state.cam.x = px - (px - state.cam.x) * (newZoom / oldZoom);
+  state.cam.y = py - (py - state.cam.y) * (newZoom / oldZoom);
+  state.cam.zoom = newZoom;
+  updateZoomPill();
+  render();
+}, { passive: false });
+
+// ── acciones sobre la sala ─────────────────────────────
+// pushUndo una vez por trazo de arrastre (no por celda)
+const strokeUndo = d => {
+  if (!d) { pushUndo(); return; }
+  if (!d.undoPushed) { pushUndo(); d.undoPushed = true; }
+};
+function paintFloorTile(x, y, stroke) {
+  const walkable = !state.floorBlocked;
+  const tiles = state.layout.tiles || (state.layout.tiles = []);
+  const i = tiles.findIndex(t => t.x === x && t.y === y);
+  const current = i >= 0 ? tiles[i] : null;
+  if (current && current.spriteId === state.floorBrush && (current.walkable !== false) === walkable) {
+    // mismo pincel sobre lo mismo = des-pintar (vuelve al default)
+    strokeUndo(stroke);
+    tiles.splice(i, 1);
+  } else {
+    strokeUndo(stroke);
+    const tile = { x, y, spriteId: state.floorBrush, walkable };
+    if (i >= 0) tiles[i] = tile; else tiles.push(tile);
+  }
+  markDirty();
+}
+function eraseAt(x, y, stroke) {
+  const deco = state.layout.decoration || [];
+  const i = placedAtCell(x, y);
+  if (i >= 0) {
+    strokeUndo(stroke);
+    deco.splice(i, 1);
+    if (state.selectedIdx === i) state.selectedIdx = null;
+    else if (state.selectedIdx != null && state.selectedIdx > i) state.selectedIdx -= 1;
+    syncPlacedPanel();
+    markDirty();
+    return;
+  }
+  const tiles = state.layout.tiles || [];
+  const ti = tiles.findIndex(t => t.x === x && t.y === y);
+  if (ti >= 0) {
+    strokeUndo(stroke);
+    tiles.splice(ti, 1);
+    markDirty();
+  }
+}
+function placeDecor(x, y) {
+  const id = state.placingId;
+  if (!objectPool.getDef(id)) { setCanvasStatus(`«${id}» no está en el pool (¿guardaste en /objetos.html?)`); return; }
+  pushUndo();
+  (state.layout.decoration || (state.layout.decoration = [])).push({ x, y, spriteId: id });
+  markDirty();
+}
+
+// ── panel de decor colocado ────────────────────────────
+function syncPlacedPanel() {
+  const panel = $('#placedPanel');
+  const sel = state.selectedIdx != null ? state.layout.decoration?.[state.selectedIdx] : null;
+  if (!sel) { panel.hidden = true; return; }
+  panel.hidden = false;
+  const def = objectPool.getDef(sel.spriteId);
+  $('#placedName').textContent = def ? `${def.name || def.id} · ${def.id}` : sel.spriteId;
+  const blocks = def ? (def.layer || 'above_floor') === 'above_floor' && def.walkable === false : true;
+  $('#placedWalkable').textContent = blocks ? '⛔ Bloquea el paso (del pool)' : '✅ Se puede pisar (del pool)';
+  $('#placedLayer').value = sel.layer || '';
+}
+$('#placedLayer').addEventListener('change', e => {
+  const sel = state.selectedIdx != null ? state.layout.decoration?.[state.selectedIdx] : null;
+  if (!sel) return;
+  pushUndo();
+  const v = e.target.value;
+  if (v) sel.layer = v; else delete sel.layer;
+  markDirty();
+});
+$('#placedDeleteBtn').addEventListener('click', () => {
+  if (state.selectedIdx == null) return;
+  pushUndo();
+  state.layout.decoration.splice(state.selectedIdx, 1);
+  state.selectedIdx = null;
+  syncPlacedPanel();
+  markDirty();
+});
+
+// ── pool browser ───────────────────────────────────────
+function renderPoolGrid() {
+  const gridEl = $('#poolGrid');
+  if (!gridEl) return;
+  const q = ($('#decorSearch').value || '').trim().toLowerCase();
+  const placedCount = new Map();
+  for (const d of state.layout?.decoration || []) placedCount.set(d.spriteId, (placedCount.get(d.spriteId) || 0) + 1);
+  gridEl.innerHTML = '';
+  for (const def of objectPool.list()) {
+    if (q && !(`${def.name || ''} ${def.id}`.toLowerCase().includes(q))) continue;
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'pool-item' + (state.placingId === def.id ? ' active' : '');
+    item.title = def.id;
+    const cv = document.createElement('canvas');
+    const scale = Math.min(3.2, 44 / Math.max(def.height, def.width * 0.8));
+    cv.width = Math.max(1, Math.round(def.width * 6 * scale));
+    cv.height = Math.max(1, Math.round(def.height * 6 * scale));
+    const c2 = cv.getContext('2d');
+    c2.imageSmoothingEnabled = false;
+    c2.drawImage(objectPool.getCanvas(def.id), 0, 0, cv.width, cv.height);
+    const nm = document.createElement('span');
+    nm.textContent = def.name || def.id;
+    const cnt = document.createElement('span');
+    cnt.className = 'count';
+    cnt.textContent = placedCount.has(def.id) ? `×${placedCount.get(def.id)} en sala` : '';
+    item.append(cv, nm, cnt);
+    item.addEventListener('click', () => {
+      state.placingId = state.placingId === def.id ? null : def.id;
+      setTool('decor');
+      renderPoolGrid();
+    });
+    gridEl.append(item);
+  }
+}
+$('#decorSearch').addEventListener('input', renderPoolGrid);
+
+// ── herramientas ───────────────────────────────────────
+function setTool(tool) {
+  state.tool = tool;
+  $$('#toolRow .tool').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+  $('#floorCard').hidden = tool !== 'floor';
+  $('#decorCard').hidden = tool !== 'decor';
+  $('#canvasHint').textContent = tool === 'floor'
+    ? 'Click o arrastre = pintar piso (mismo pincel = quitar)'
+    : tool === 'decor'
+      ? 'Click = colocar / seleccionar · Arrastrar colocado = moverlo'
+      : tool === 'spawn'
+        ? 'Click = fijar el spawn 🚩'
+        : tool === 'erase'
+          ? 'Click = borrar decor o piso pintado'
+          : 'Click = seleccionar · Arrastrar fondo = mover';
+  render();
+}
+$('#toolRow').addEventListener('click', e => {
+  const btn = e.target.closest('[data-tool]');
+  if (btn) setTool(btn.dataset.tool);
+});
+$('#undoBtn').addEventListener('click', undo);
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+  else if (e.key === 'Escape') { state.placingId = null; state.selectedIdx = null; syncPlacedPanel(); renderPoolGrid(); render(); }
+});
+
+// ── pincel de piso ─────────────────────────────────────
+function renderFloorPick() {
+  const host = $('#floorPick');
+  host.innerHTML = '';
+  // miniaturas: rombo con el color base del sprite (los tiles reales se pre-hornean en buildWorld)
+  const SW = 34, SH = 18;
+  for (const id of FLOOR_SPRITES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'floor-swatch' + (state.floorBrush === id ? ' active' : '');
+    btn.title = id;
+    const cv = document.createElement('canvas');
+    cv.width = SW; cv.height = SH;
+    const c = cv.getContext('2d');
+    // rombo según sprite (colores representativos; el juego usa el pintor real)
+    const colors = { floor_neon: '#23233c', floor_checkers: '#3f3f56', floor_asphalt: '#1b1b24', floor_dark: '#12121a', floor_strobe: '#1b1230' };
+    c.fillStyle = colors[id] || '#222';
+    c.beginPath();
+    c.moveTo(SW / 2, 1); c.lineTo(SW - 1, SH / 2); c.lineTo(SW / 2, SH - 1); c.lineTo(1, SH / 2);
+    c.closePath(); c.fill();
+    if (id === 'floor_strobe') { // degradado circular mini (arcoíris)
+      const g2 = c.createRadialGradient(SW / 2, SH / 2, 0.5, SW / 2, SH / 2, SW / 2);
+      g2.addColorStop(0, '#f472b6');
+      g2.addColorStop(0.4, '#a78bfa');
+      g2.addColorStop(0.75, '#22d3ee');
+      g2.addColorStop(1, 'rgba(34,211,238,0)');
+      c.fillStyle = g2;
+      c.beginPath();
+      c.moveTo(SW / 2, 1); c.lineTo(SW - 1, SH / 2); c.lineTo(SW / 2, SH - 1); c.lineTo(1, SH / 2);
+      c.closePath(); c.fill();
+    }
+    if (id === 'floor_checkers') { // damero mini
+      c.fillStyle = '#57576f';
+      for (let gy = 0; gy < 2; gy++) for (let gx = 0; gx < 4; gx++) {
+        if ((gx + gy) % 2 === 0) {
+          const cx = 6 + gx * 8, cy = 4 + gy * 6;
+          c.beginPath();
+          c.moveTo(cx + 4, cy); c.lineTo(cx + 8, cy + 3); c.lineTo(cx + 4, cy + 6); c.lineTo(cx, cy + 3);
+          c.closePath(); c.fill();
+        }
+      }
+    }
+    const nm = document.createElement('span');
+    nm.textContent = FLOOR_LABEL[id];
+    btn.append(cv, nm);
+    btn.addEventListener('click', () => { state.floorBrush = id; renderFloorPick(); });
+    host.append(btn);
+  }
+}
+$('#floorBlocked').addEventListener('change', e => { state.floorBlocked = e.target.checked; });
+
+// ── tema ───────────────────────────────────────────────
+const themeEls = {
+  floorSprite: $('#themeFloorSprite'), floorColor: $('#themeFloorColor'), wallColor: $('#themeWallColor'),
+  ambientTint: $('#themeAmbientTint'), strength: $('#themeAmbientStrength'), strengthOut: $('#themeAmbientStrengthOut'),
+};
+themeEls.strength.addEventListener('input', () => { themeEls.strengthOut.textContent = Number(themeEls.strength.value).toFixed(2); });
+for (const el of [themeEls.floorSprite, themeEls.floorColor, themeEls.wallColor, themeEls.ambientTint, themeEls.strength]) {
+  el.addEventListener('input', () => {
+    if (!state.layout) return;
+    state.layout.theme = {
+      floorSprite: themeEls.floorSprite.value,
+      floorColor: themeEls.floorColor.value,
+      wallColor: themeEls.wallColor.value,
+      ambientTint: themeEls.ambientTint.value,
+      ambientStrength: Number(themeEls.strength.value),
+    };
+    markDirty();
+  });
+}
+
+// ── grilla (config, PATCH) ─────────────────────────────
+$('#applyGridBtn').addEventListener('click', async () => {
+  const limits = GRID_LIMITS[state.roomId];
+  const cols = clamp(Math.floor(Number($('#gridCols').value)) || limits.cols[0], limits.cols[0], limits.cols[1]);
+  const rows = clamp(Math.floor(Number($('#gridRows').value)) || limits.rows[0], limits.rows[0], limits.rows[1]);
+  $('#gridCols').value = cols; $('#gridRows').value = rows;
+  const cur = state.cfg?.rooms?.[state.roomId]?.grid || {};
+  if (cur.cols === cols && cur.rows === rows) { setSaveStatus('La grilla ya es esa.', ''); return; }
+  setSaveStatus('Aplicando grilla…');
+  $('#applyGridBtn').disabled = true;
+  try {
+    const result = await api('/admin/config', { method: 'PUT', body: { rooms: { [state.roomId]: { grid: { cols, rows } } } } });
+    // config fresco y preview re-horneado
+    state.cfg = await fetch('/api/config').then(r => r.json());
+    state.previewDirty = true;
+    markSaved(); // el layout no cambió; la geometría vive en config
+    fitCamera();
+    setSaveStatus(`Grilla ${cols}×${rows} aplicada (config v${result.version}) — la sala se recarga en vivo para todos ✓`, 'ok');
+  } catch (e) {
+    setSaveStatus('No se pudo aplicar la grilla: ' + (e.details ? e.details.join(' · ') : e.message), 'err');
+  } finally {
+    $('#applyGridBtn').disabled = false;
+  }
+});
+
+// ── guardar / recargar / exportar ──────────────────────
+$('#saveBtn').addEventListener('click', async () => {
+  setSaveStatus('Guardando…');
+  $('#saveBtn').disabled = true;
+  try {
+    const result = await api('/admin/room-layout/' + state.roomId, { method: 'PUT', body: { layout: state.layout } });
+    // el servidor devuelve el doc saneado: adoptarlo tal cual
+    state.layout = result.layout;
+    state.selectedIdx = null;
+    state.undoStack = [];
+    state.previewDirty = true;
+    syncAllInputs();
+    markSaved();
+    render();
+    renderPoolGrid();
+    setSaveStatus('Sala guardada ✓ — los clientes conectados la reconstruyen en vivo ✨', 'ok');
+  } catch (e) {
+    setSaveStatus('No se pudo guardar: ' + (e.details ? e.details.join(' · ') : e.message), 'err');
+  } finally {
+    $('#saveBtn').disabled = false;
+  }
+});
+$('#reloadBtn').addEventListener('click', async () => {
+  if (state.dirty && !window.confirm('Hay cambios sin guardar. ¿Recargar desde el servidor y descartarlos?')) return;
+  setSaveStatus('Recargando…');
+  try {
+    await loadRoomData(state.roomId);
+    syncAllInputs();
+    fitCamera();
+    markSaved();
+    setSaveStatus('Sala recargada del servidor ✓', 'ok');
+  } catch (e) {
+    setSaveStatus('No se pudo recargar: ' + e.message, 'err');
+  }
+});
+$('#exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(state.layout, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${state.roomId}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+// ── pantalla gigante (venue) ───────────────────────────
+const screenEls = {
+  card: $('#screenCard'), enabled: $('#screenEnabled'), youtube: $('#screenYoutube'),
+  offset: $('#screenOffset'), scale: $('#screenScale'), scaleOut: $('#screenScaleOut'),
+  readout: $('#screenReadout'),
+  volume: $('#screenVolume'), volumeOut: $('#screenVolumeOut'), mobile: $('#screenMobile'),
+  save: $('#screenSaveBtn'), status: $('#screenStatus'),
+};
+const screenGeom = () => {
+  const grid = state.cfg?.rooms?.venue?.grid || {};
+  const wallUnits = Math.max(1, Number(grid.wallHeightUnits) || 8);
+  const cols = Math.max(1, Number(grid.cols) || 24);
+  const unitPx = WALL_H / wallUnits;
+  const K = (Math.hypot(TILE_W / 2, TILE_H / 2) * 9 / 16) / unitPx; // tiles ↔ unidades a 16:9
+  return { wallUnits, cols, unitPx, K };
+};
+const screenEffective = (fromCfg = false) => {
+  const { K, wallUnits, cols } = screenGeom();
+  const src = fromCfg
+    ? (state.cfg?.rooms?.venue?.screen || {})
+    : { offsetTiles: Number(screenEls.offset.value), scalePct: Number(screenEls.scale.value) };
+  const maxH = 3 * wallUnits;                                     // 100 % = 3× el muro
+  const scale = clamp(Number(src.scalePct ?? 100), 10, 100) / 100;
+  let h = Math.max(0.5, maxH * scale);
+  let w = h / K;                                                  // 16:9 exacto
+  if (w > cols) { w = cols; h = w * K; }                          // no entra en la pared norte
+  const off = clamp(Number(src.offsetTiles) || 0, 0, Math.max(0, cols - w));
+  return { off, w, h, scalePct: Math.round(scale * 100), wallH: wallUnits };
+};
+function updateScreenReadout() {
+  if (screenEls.card.hidden) return;
+  const e = screenEffective();
+  screenEls.scaleOut.textContent = String(e.scalePct);
+  screenEls.volumeOut.textContent = screenEls.volume.value;
+  const over = Math.max(0, e.h - e.wallH);
+  screenEls.readout.textContent = `Efectivo: ${e.w.toFixed(1)} tiles × ${e.h.toFixed(1)} u (${(e.h / e.wallH).toFixed(1)}× el muro${over > 0.05 ? ' · sobresale' : ''}) · 16:9 ✓ · tiles ${e.off.toFixed(1)}–${(e.off + e.w).toFixed(1)}`;
+  render();
+}
+function syncScreenUI() {
+  const scr = state.cfg?.rooms?.venue?.screen || {};
+  screenEls.card.hidden = state.roomId !== 'venue';
+  screenEls.enabled.checked = !!scr.enabled;
+  screenEls.youtube.value = scr.youtubeId || '';
+  screenEls.offset.value = scr.offsetTiles ?? 5;
+  screenEls.scale.value = String(clamp(Number(scr.scalePct ?? 100), 10, 100));
+  screenEls.scaleOut.textContent = String(clamp(Number(scr.scalePct ?? 100), 10, 100));
+  screenEls.volume.value = scr.volume ?? 80;
+  screenEls.volumeOut.textContent = screenEls.volume.value;
+  screenEls.mobile.value = scr.mobile === 'auto' ? 'auto' : 'tap-to-load';
+  screenEls.status.textContent = '';
+  updateScreenReadout();
+}
+for (const ev of ['input', 'change']) {
+  screenEls.offset.addEventListener(ev, updateScreenReadout);
+  screenEls.scale.addEventListener(ev, updateScreenReadout);
+  screenEls.volume.addEventListener(ev, () => { screenEls.volumeOut.textContent = screenEls.volume.value; });
+  screenEls.enabled.addEventListener(ev, () => render());
+}
+screenEls.save.addEventListener('click', async () => {
+  const yt = String(screenEls.youtube.value || '').trim();
+  const body = {
+    rooms: { venue: { screen: {
+      enabled: !!screenEls.enabled.checked,
+      youtubeId: yt,
+      offsetTiles: clamp(Number(screenEls.offset.value) || 0, 0, 47),
+      scalePct: clamp(Math.round(Number(screenEls.scale.value) || 100), 10, 100),
+      volume: clamp(Math.round(Number(screenEls.volume.value) || 0), 0, 100),
+      mobile: screenEls.mobile.value === 'auto' ? 'auto' : 'tap-to-load',
+    } } },
+  };
+  screenEls.save.disabled = true;
+  screenEls.status.textContent = 'Guardando…';
+  screenEls.status.className = 'status';
+  try {
+    await api('/admin/config', { method: 'PUT', body });
+    state.cfg = await fetch('/api/config').then(r => r.json());
+    state.previewDirty = true;
+    syncScreenUI();
+    setSaveStatus('Pantalla guardada — se aplica en vivo para todos ✓', 'ok');
+    screenEls.status.textContent = 'Guardada ✓ (video y posición en vivo)';
+    screenEls.status.className = 'status ok';
+  } catch (e) {
+    screenEls.status.textContent = 'No se pudo guardar: ' + (e.details ? e.details.join(' · ') : e.message);
+    screenEls.status.className = 'status err';
+  } finally {
+    screenEls.save.disabled = false;
+  }
+});
+
+// ── sync de inputs desde state ─────────────────────────
+function syncAllInputs() {
+  const grid = state.cfg?.rooms?.[state.roomId]?.grid || {};
+  $('#gridCols').value = grid.cols ?? 24;
+  $('#gridRows').value = grid.rows ?? 20;
+  const t = state.layout?.theme || {};
+  themeEls.floorSprite.value = t.floorSprite || 'floor_neon';
+  themeEls.floorColor.value = t.floorColor || '#15151f';
+  themeEls.wallColor.value = t.wallColor || '#171731';
+  themeEls.ambientTint.value = t.ambientTint || '#2d1f4e';
+  themeEls.strength.value = t.ambientStrength ?? 0.3;
+  themeEls.strengthOut.textContent = Number(themeEls.strength.value).toFixed(2);
+  renderFloorPick();
+  syncPlacedPanel();
+  renderPoolGrid();
+  syncScreenUI();
+}
+
+// ── login / init ───────────────────────────────────────
+const loginView = $('#loginView');
+const panelView = $('#panelView');
+function showLogin() { loginView.hidden = false; panelView.hidden = true; }
+function showPanel() { loginView.hidden = true; panelView.hidden = false; }
+
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const token = $('#tokenInput').value.trim();
+  if (!token) return;
+  $('#loginError').hidden = true;
+  $('#loginBtn').disabled = true;
+  tokenStore.set(token);
+  try {
+    await api('/admin/room-layout/venue'); // ping con auth
+    showPanel();
+    await boot();
+  } catch (err) {
+    tokenStore.clear();
+    $('#loginError').textContent = err.status === 503
+      ? 'El servidor no tiene ADMIN_TOKEN definido: la API admin está deshabilitada.'
+      : 'Token inválido o expirado.';
+    $('#loginError').hidden = false;
+  } finally {
+    $('#loginBtn').disabled = false;
+  }
+});
+$('#logoutBtn').addEventListener('click', () => { tokenStore.clear(); showLogin(); });
+$$('#roomTabs .tab').forEach(b => b.addEventListener('click', () => switchRoom(b.dataset.room)));
+$('#zoomInBtn').addEventListener('click', () => { state.cam.zoom = clamp(state.cam.zoom * 1.2, 0.15, 2.6); updateZoomPill(); render(); });
+$('#zoomOutBtn').addEventListener('click', () => { state.cam.zoom = clamp(state.cam.zoom / 1.2, 0.15, 2.6); updateZoomPill(); render(); });
+$('#zoomFitBtn').addEventListener('click', fitCamera);
+
+window.addEventListener('resize', () => render());
+
+async function boot() {
+  try {
+    await objectPool.load(); // de /assets/objects-pool.json (Storage en vivo)
+  } catch (e) {
+    setSaveStatus('Pool no disponible: ' + e.message, 'err');
+    return;
+  }
+  try {
+    await loadRoomData(state.roomId);
+  } catch (e) {
+    setSaveStatus('No se pudo cargar: ' + (e.details ? e.details.join(' · ') : e.message), 'err');
+    return;
+  }
+  syncAllInputs();
+  fitCamera();
+  markSaved();
+}
+
+(async function init() {
+  if (tokenStore.get()) { showPanel(); boot(); } else showLogin();
+})();
+</script>
+</body>
+</html>

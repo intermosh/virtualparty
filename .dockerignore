@@ -1,0 +1,21 @@
+# dependencias locales (se instalan dentro de la imagen)
+node_modules
+server/node_modules
+
+# datos persistentes: nunca viajan en la imagen (volumen /data)
+data/
+server/data/
+
+# herramientas de desarrollo y docs (no van a producción)
+tools/
+docs/
+*.log
+
+# secretos y VCS
+.env
+.env.*
+.git
+.gitignore
+
+# SO
+.DS_Store

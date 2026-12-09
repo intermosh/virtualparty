@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b12" />
+  <title>Ciberdelia — Entrá a la fiesta</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🪩</text></svg>" />
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <!-- barra superior mínima -->
+  <header class="topbar">
+    <div class="brand"><img class="brand-logo" src="/assets/logo-pixel.png" alt="Ciberdelia" width="188" height="42" /></div>
+    <div class="topbar-right">
+      <span id="connChip" class="conn-chip conn-connecting"><span class="conn-dot"></span><span id="connText">conectando…</span></span>
+      <span id="restartDot" class="restart-dot" hidden aria-hidden="true" title="El servidor se reiniciará (reconectás solo)"></span>
+    </div>
+  </header>
+
+  <!-- ═══ VISTA: creador de avatar ═══ -->
+  <main id="viewCreator" class="view view-creator" hidden>
+    <div class="creator-card">
+      <div class="creator-head">
+        <h1 class="creator-title">CREÁ TU<br />PERSONAJE</h1>
+      </div>
+
+      <form id="creatorForm" autocomplete="off" novalidate>
+        <label class="field-label" for="nameInput">Nombre</label>
+        <div class="name-row">
+          <input id="nameInput" class="text-input" type="text" maxlength="16" minlength="2"
+                 placeholder="¿Cómo te dicen?" spellcheck="false" autocomplete="off" enterkeyhint="go" />
+          <span id="nameCount" class="name-count">0/16</span>
+        </div>
+
+        <div class="avatar-customizer">
+          <div class="part-rail">
+            <div class="part-pair" role="group" aria-label="Cabeza">
+              <button type="button" id="headPrev" class="part-arrow" aria-label="Cabeza anterior">‹</button>
+              <button type="button" id="headNext" class="part-arrow" aria-label="Cabeza siguiente">›</button>
+            </div>
+            <div class="part-pair" role="group" aria-label="Ropa">
+              <button type="button" id="outfitPrev" class="part-arrow" aria-label="Ropa anterior">‹</button>
+              <button type="button" id="outfitNext" class="part-arrow" aria-label="Ropa siguiente">›</button>
+            </div>
+          </div>
+          <div class="avatar-stage">
+            <canvas id="avatarPreview" width="132" height="168" role="img" aria-label="Tu avatar"></canvas>
+          </div>
+        </div>
+        <div class="avatar-pickers">
+          <span class="pick-label">Piel</span>
+          <div id="skinGrid" class="swatch-row" role="radiogroup" aria-label="Color de piel"></div>
+          <span class="pick-label">Color</span>
+          <div id="colorGrid" class="swatch-row" role="radiogroup" aria-label="Color de ropa y disfraz"></div>
+        </div>
+
+        <p id="creatorError" class="form-error" role="alert" hidden></p>
+
+        <button id="creatorSubmit" class="btn-primary" type="submit">Ingresar</button>
+        <button id="creatorChange" class="btn-ghost" type="button" hidden>Empezar de cero</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ═══ VISTA: el mundo (calle / salón) ═══ -->
+  <main id="viewStreet" class="view view-game" hidden>
+    <canvas id="gameCanvas" aria-label="Mundo del boliche. Tocá el piso."></canvas>
+    <!-- etapa 7: pantalla gigante (surface video) — overlay HTML sobre el canvas, proyección por engine -->
+    <div id="bigScreen" class="big-screen" hidden aria-hidden="true">
+      <div id="bigScreenSlot" class="big-screen-slot"></div>
+      <button id="bigScreenTap" class="big-screen-tap" type="button" hidden>📺 Tocá para ver la pantalla</button>
+    </div>
+    <div class="game-hud" aria-hidden="false">
+      <button id="gameExit" class="game-exit" type="button" title="Salir" aria-label="Salir">🚪</button>
+      <button id="djBtn" class="dj-btn" type="button" title="Consola del DJ" aria-label="Consola del DJ" hidden>🎛️</button>
+      <button id="actDance" class="dj-btn action-btn" type="button" title="Bailar / dejar de bailar (click derecho)" aria-label="Bailar" aria-pressed="false" hidden>💃</button>
+      <button id="actJump" class="dj-btn action-btn" type="button" title="Saltar / dejar de saltar" aria-label="Saltar" aria-pressed="false" hidden>🦘</button>
+      <button id="actWave" class="dj-btn action-btn" type="button" title="Saludar / dejar de saludar (W)" aria-label="Saludar" aria-pressed="false" hidden>👋</button>
+      <button id="actSit" class="dj-btn action-btn" type="button" title="Sentarse en el sillón" aria-label="Sentarse en el sillón" hidden>🪑 Sentarse</button>
+      <div id="tapHint" class="tap-hint">Tocá el piso para caminar ahí</div>
+
+      <!-- banner mientras estás silenciado (mute con vencimiento) -->
+      <div id="mutedBanner" class="muted-banner" hidden>🔇 Estás silenciado<span id="mutedCountdown"></span></div>
+      <div id="nowPlaying" class="now-playing" hidden>🎧 <span id="nowPlayingText"></span></div>
+      <button id="audioUnlock" class="audio-unlock" type="button" hidden>🔊 Tocá para escuchar el show</button>
+
+      <!-- chat de proximidad (venue) + burbujas (calle y salón) -->
+      <div class="chat-wrap" id="chatWrap">
+        <div id="chatLog" class="chat-log" aria-live="polite" hidden></div>
+        <div class="chat-bar-row">
+          <form id="chatBar" class="chat-bar" autocomplete="off">
+            <button id="chatScopeBtn" class="chat-scope" type="button" hidden aria-label="Alcance del mensaje" title="Alcance: cerca (3 bloques)">📍</button>
+            <input id="chatInput" class="chat-input" type="text" maxlength="140"
+                   placeholder="chat here..." enterkeyhint="send" spellcheck="false" autocomplete="off" aria-label="Mensaje" />
+            <button id="chatSendBtn" class="chat-send-btn" type="submit" aria-label="Enviar">➤</button>
+          </form>
+          <button id="bubbleBtn" class="chat-bubble-btn" type="button" aria-label="Tirar una burbuja" title="Burbuja">🫧</button>
+        </div>
+        <div id="chatLockNote" class="chat-lock-note" hidden>🔒 Necesitás una entrada para chatear</div>
+        <!-- picker de gestos -->
+        <div id="bubblePicker" class="bubble-picker" role="dialog" aria-label="Gestos" hidden></div>
+      </div>
+
+      <!-- moderación: menú sobre un avatar -->
+      <div id="djConsole" class="dj-console" role="dialog" aria-label="Consola del DJ" hidden>
+        <div class="dj-console-head">
+          <span class="dj-console-title">🎛️ Consola del DJ</span>
+          <button id="djClose" class="dj-close" type="button" aria-label="Cerrar">✕</button>
+        </div>
+        <div id="djStatus" class="dj-status">En silencio</div>
+        <div class="dj-transport">
+          <button id="djRestart" class="dj-tbtn" type="button" title="Desde el principio" aria-label="Desde el principio">⏮</button>
+          <button id="djPlayPause" class="dj-tbtn dj-tbtn-main" type="button" title="Play / Pausa" aria-label="Play o pausa">⏯</button>
+          <button id="djStop" class="dj-tbtn" type="button" title="Parar" aria-label="Parar">⏹</button>
+          <button id="djLoop" class="dj-tbtn dj-tbtn-toggle" type="button" title="Activar / desactivar loop" aria-label="Activar o desactivar loop" aria-pressed="true">🔁</button>
+          <button id="djSkip" class="dj-tbtn" type="button" title="Siguiente pista" aria-label="Siguiente pista">⏭</button>
+        </div>
+        <div id="djTracks" class="dj-tracks" role="list" aria-label="Pistas disponibles"></div>
+        <div class="dj-upload">
+          <input type="file" id="djUploadInput" accept=".mod,.xm,.s3m,.it,.mptm" hidden>
+          <button id="djUploadBtn" class="dj-upload-btn" type="button" title="Subir un módulo tracker .mod/.xm/.s3m/.it/.mptm (rol DJ/Artista; o token admin)">⬆️ Subir módulo</button>
+          <span id="djUploadStatus" class="dj-upload-status" role="status" aria-live="polite"></span>
+          <span id="djUploadHelp" class="dj-upload-help">Módulos .mod,.xm,.s3m,.it,.mptm · máx 4 MB</span>
+        </div>
+        <div id="djTokenRow" class="dj-token-row" hidden>
+          <input id="djTokenInput" class="dj-token-input" type="password" placeholder="Token admin (una vez por pestaña)" autocomplete="off" spellcheck="false" aria-label="Token admin">
+          <button id="djTokenSave" class="dj-token-save" type="button">Guardar</button>
+          <button id="djTokenCancel" class="dj-token-cancel" type="button" aria-label="Cancelar">✕</button>
+        </div>
+        <p class="dj-note">Solo vos (rol DJ) ves esta consola · suena en todo el salón y se escucha desde la calle «de lejos».</p>
+      </div>
+      <!-- micrófono del staff (venue): anuncio para toda la sala -->
+      <div id="micPopover" class="mod-popover mic-popover" role="dialog" aria-label="Micrófono de la sala" hidden>
+        <div class="mod-popover-head"><span>🎙️ Micrófono de la sala</span><button id="micClose" class="mod-close" type="button" aria-label="Cerrar">✕</button></div>
+        <p class="mic-note">Anunciás para toda la sala (visible y audible al instante).</p>
+        <button id="brindisBtn" class="mod-btn mic-brindis" type="button">🥂 ¡Brindis! (para toda la sala)</button>
+        <form id="announceForm" class="announce-form" autocomplete="off">
+          <input id="announceInput" class="announce-input" type="text" maxlength="140" placeholder="Escribí tu anuncio…" autocomplete="off" enterkeyhint="send" spellcheck="false" aria-label="Anuncio" />
+          <button id="announceSend" class="mod-btn mic-send" type="submit">📢 Anunciar</button>
+        </form>
+      </div>
+      <!-- banner grande para staff.announce -->
+      <div id="staffBanner" class="staff-banner" role="status" aria-live="assertive" hidden><span id="staffBannerIcon" class="staff-banner-icon">📢</span><span id="staffBannerText"></span></div>
+
+      <div id="modPopover" class="mod-popover" role="dialog" aria-label="Moderación" hidden>
+        <div class="mod-popover-head"><span id="modTargetName">¿Quién?</span><button id="modClose" class="mod-close" type="button" aria-label="Cerrar">✕</button></div>
+        <div class="mod-popover-grid">
+          <button class="mod-btn" type="button" data-mute="5">🔇 5 min</button>
+          <button class="mod-btn" type="button" data-mute="15">🔇 15 min</button>
+          <button class="mod-btn" type="button" data-mute="60">🔇 60 min</button>
+        </div>
+        <button class="mod-btn mod-btn-warn" type="button" data-action="unmute">🔊 Devolver la voz</button>
+        <div class="mod-popover-row">
+          <button class="mod-btn mod-btn-kick" type="button" data-action="kick">🚪 Echar</button>
+          <button class="mod-btn mod-btn-ban" type="button" data-action="ban">⛔ Banear</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ═══ OVERLAY: sesión abierta en otra pestaña ═══ -->
+  <div id="replacedOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="replacedTitle" hidden>
+    <div class="overlay-card">
+      <div class="overlay-emoji">🪟</div>
+      <h2 id="replacedTitle" class="overlay-title">Se abrió en otra pestaña</h2>
+      <p class="overlay-copy">Esta sesión vive ahora en otra ventana o pestaña. Si querés usarla <b>acá</b>, la recuperamos y la otra queda desconectada.</p>
+      <button id="replacedUseHere" class="btn-primary" type="button">Usar acá</button>
+      <button id="replacedDismiss" class="btn-ghost" type="button">Volver a la calle</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- ═══ OVERLAY: te echaron de la fiesta ═══ -->
+  <div id="kickedOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="kickedTitle" hidden>
+    <div class="overlay-card">
+      <div class="overlay-emoji">🚪</div>
+      <h2 id="kickedTitle" class="overlay-title">Te echaron de la fiesta</h2>
+      <p class="overlay-copy" id="kickedDetail">Un moderador te sacó de la sala.</p>
+      <button id="kickedLeave" class="btn-primary" type="button">Entendido</button>
+    </div>
+  </div>
+
+  <!-- ═══ OVERLAY: canje de código (boletería) ═══ -->
+  <div id="redeemOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="redeemTitle" hidden>
+    <div class="overlay-card redeem-card">
+      <div class="overlay-emoji">🎟️</div>
+      <h2 id="redeemTitle" class="overlay-title">Entrada</h2>
+      <p class="overlay-copy">Mostrá tu código en la ventanita y pasá al salón.</p>
+      <form id="redeemForm" autocomplete="off" novalidate>
+        <input id="redeemInput" class="text-input redeem-input" type="text" maxlength="24"
+               placeholder="VLP-XXXX-XXXX" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" enterkeyhint="go" aria-label="Código de entrada" />
+        <p id="redeemError" class="form-error" role="alert" hidden></p>
+        <button id="redeemSubmit" class="btn-primary" type="submit">Canjear →</button>
+        <button id="redeemClose" class="btn-ghost" type="button">Ahora no</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ OVERLAY: La Pared (escribir un mensaje en el muro del venue) ═══ -->
+  <div id="wallOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="wallTitle" hidden>
+    <div class="overlay-card wall-card">
+      <div class="overlay-emoji">🖊️</div>
+      <h2 id="wallTitle" class="overlay-title">La Pared</h2>
+      <p class="overlay-copy">Dejá tu mensaje: aparece pasando por toda la pared del salón, dot-graphic.</p>
+      <form id="wallForm" autocomplete="off" novalidate>
+        <input id="wallInput" class="text-input wall-input" type="text" maxlength="60"
+               placeholder="Escribí tu mensaje…" autocomplete="off" spellcheck="false"
+               enterkeyhint="go" aria-label="Mensaje para la pared" />
+        <div class="wall-meta"><span id="wallCount" class="wall-count">0/60</span></div>
+        <p id="wallError" class="form-error" role="alert" hidden></p>
+        <button id="wallSubmit" class="btn-primary" type="submit">Publicar →</button>
+        <button id="wallClose" class="btn-ghost" type="button">Ahora no</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ OVERLAY: Arcade (ventana sin decoración con el juego) ═══ -->
+  <div id="arcadeOverlay" class="arcade-overlay" role="dialog" aria-modal="true" aria-label="Arcade" hidden>
+    <iframe id="arcadeFrame" class="arcade-frame" title="Arcade" sandbox="allow-scripts" referrerpolicy="no-referrer" tabindex="0"></iframe>
+    <button id="arcadeClose" class="arcade-close" type="button" aria-label="Cerrar arcade">✕</button>
+  </div>
+
+  <!-- ═══ TRANSICIÓN: la puerta del boliche ═══ -->
+  <div id="doorTransition" class="door-transition" aria-hidden="true" hidden>
+    <div class="door-inner">
+      <div class="door-emoji">🚪</div>
+      <div class="door-text">Abriendo la puerta…</div>
+    </div>
+  </div>
+
+  <script src="/env.js"></script>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>
