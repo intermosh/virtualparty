@@ -32,6 +32,7 @@ import { createChatManager, BUBBLE_SET } from './core/chat.js';
 import { createWallManager } from './core/wall.js';
 import { createAudioManager } from './core/audio.js';
 import { createLegacyApi } from './legacy-http.js';
+import { buildBackup } from './core/backup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_DIR = path.join(__dirname, '..');
@@ -43,7 +44,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const STARTED_AT = Date.now();
-const APP_VERSION = '0.9.9'; // 0.9.9: ajustes de brillo por objeto (color/expansión/intensidad/difuminado/altura con deslizables en objetos.html) · 0.9.7: brillo por objeto (checkbox «Brilla» en objetos.html, horneado en sala, sin UI en sala; revierte FX 0.9.6) · 0.9.5: proximidad editable (interaction.radius; boletería+pared exceptuados) + pinch mobile robusto · 0.9.4: puerta calle↔salón (salir conserva la entrada; reingreso sin código) · 0.9.3: botón salir + paneo táctil + arcade mobile + proximidad en interactivos · 0.9.1: catálogo de fábrica vacío (sin MP3 ni demo) · estado huérfano se resetea al boot · 0.9.0: reproductor de módulos tracker (libopenmpt/WASM) · subida de MP3 anulada tras flag · POST /admin/uploads/delete
+const APP_VERSION = '0.9.12'; // 0.9.12: columna de colores rápidos en objetos (estilo paint) + botón Backup (.zip con fecha de todos los .json) · 0.9.10: orden Z + capa frontal en objetos (z/drawInFront) · tap-to-sit desde cualquier lado (closest-wins vs arcades) · PNG chico con alfa en objetos (≤32px, ≤64KB) · placeholder del chat sin el alcance · 0.9.9: ajustes de brillo por objeto (color/expansión/intensidad/difuminado/altura con deslizables en objetos.html) · 0.9.7: brillo por objeto (checkbox «Brilla» en objetos.html, horneado en sala, sin UI en sala; revierte FX 0.9.6) · 0.9.5: proximidad editable (interaction.radius; boletería+pared exceptuados) + pinch mobile robusto · 0.9.4: puerta calle↔salón (salir conserva la entrada; reingreso sin código) · 0.9.3: botón salir + paneo táctil + arcade mobile + proximidad en interactivos · 0.9.1: catálogo de fábrica vacío (sin MP3 ni demo) · estado huérfano se resetea al boot · 0.9.0: reproductor de módulos tracker (libopenmpt/WASM) · subida de MP3 anulada tras flag · POST /admin/uploads/delete
 
 // ---------- helpers HTTP ----------
 const MIME = {
@@ -274,7 +275,7 @@ const routerSend = ws => (t, d) => {
     return false;
   }
 };
-const roomAssets = createRoomAssets({ storage, repoClientDir: CLIENT_DIR });
+const roomAssets = createRoomAssets({ storage, repoClientDir: CLIENT_DIR, uploadDir: UPLOAD_DIR });
 const seeded = await roomAssets.seedIfMissing();
 await roomAssets.loadAll();
 if (seeded.length) console.log('[roomAssets] seed inicial:', seeded.join(', '));
@@ -999,6 +1000,22 @@ const server = http.createServer(async (req, res) => {
       await roomAssets.savePool(clean);
       broadcast('rooms.updated', { roomId: null, pool: true }); // el cliente recarga pool + layout
       return sendJson(res, 200, { ok: true, pool: clean });
+    }
+
+    // ── backup de personalización (0.9.12): todos los .json del storage en un .zip con fecha ──
+    if (pathname === '/admin/backup' && req.method === 'GET') {
+      if (!requireAdmin(req, res)) return;
+      try {
+        const { filename, buffer } = await buildBackup({ storage, uploadDir: UPLOAD_DIR, version: APP_VERSION });
+        res.writeHead(200, withSecHeaders({
+          'Content-Type': 'application/zip',
+          'Content-Length': buffer.length,
+          'Content-Disposition': `attachment; filename="${filename}"`,
+        }));
+        return res.end(buffer);
+      } catch (e) {
+        return sendJson(res, 500, { error: 'no se pudo armar el backup', detail: e.message });
+      }
     }
 
     // ── códigos de entrada (etapa 4) — codes.json nunca sale del servidor; el listado va redactado ──

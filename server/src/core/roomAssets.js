@@ -9,6 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { parsePng } from './png.js';
 
 const FLOOR_SPRITES = new Set(['floor_asphalt', 'floor_neon', 'floor_checkers', 'floor_dark', 'floor_strobe']);
 const LAYERS = new Set(['above_floor', 'wall', 'ceiling']);
@@ -21,8 +22,12 @@ const MAX_DECOR = 1000;
 const MAX_SPAWNS = 8;
 const MAX_OBJECTS = 500;
 
-export function createRoomAssets({ storage, repoClientDir } = {}) {
+const IMAGE_URL_OK = /^\/assets\/uploads\/img-[0-9a-f]{12}\.png$/; // solo PNGs del endpoint /admin/objects/image
+
+export function createRoomAssets({ storage, repoClientDir, uploadDir } = {}) {
   if (!storage) throw new Error('roomAssets: storage requerido');
+  // mismo default que server.js/legacy-http: UPLOAD_DIR o client/assets/uploads
+  const UPLOAD_DIR = uploadDir || process.env.UPLOAD_DIR || (repoClientDir ? path.join(repoClientDir, 'assets', 'uploads') : null);
   const layoutCache = new Map(); // roomId -> doc
   const poolCache = { doc: null, defs: new Map() };
 
@@ -285,26 +290,65 @@ export function createRoomAssets({ storage, repoClientDir } = {}) {
       seen.add(id);
       const width = Number(o?.width), height = Number(o?.height);
       if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 32 || height > 32) { errors.push(`«${id}»: width/height enteros 1..32`); return; }
+      // modo imagen (0.9.10): gráfico PNG subido en lugar de pixel art. El PNG debe
+      // existir en uploads (se sube primero desde el editor) y width/height deben
+      // coincidir con sus dimensiones reales. palette/pixels pasan a ser opcionales
+      // (si vienen, se validan igual y se conservan: permiten volver a pixel art).
+      let imageMode = false;
+      if (o?.image !== undefined) {
+        const url = String(o.image).trim();
+        if (!IMAGE_URL_OK.test(url)) { errors.push(`«${id}»: image debe ser un /assets/uploads/img-<hex>.png subido desde el editor`); return; }
+        if (!UPLOAD_DIR) { errors.push(`«${id}»: image sin UPLOAD_DIR configurado`); return; }
+        let file;
+        try {
+          file = fs.readFileSync(path.join(UPLOAD_DIR, path.basename(url)));
+        } catch {
+          errors.push(`«${id}»: image no existe en uploads (subilo primero desde el editor)`); return;
+        }
+        let meta;
+        try {
+          meta = parsePng(file);
+        } catch {
+          errors.push(`«${id}»: image corrupto en uploads (volvé a subirlo)`); return;
+        }
+        if (meta.width !== width || meta.height !== height) { errors.push(`«${id}»: width/height (${width}×${height}) no coinciden con el PNG (${meta.width}×${meta.height})`); return; }
+        imageMode = true;
+      }
       const palette = Array.isArray(o?.palette) ? o.palette : null;
-      if (!palette || palette.length < 1 || palette.length > 64) { errors.push(`«${id}»: palette de 1..64 colores`); return; }
-      const cleanPalette = [];
-      let paletteOk = true;
-      for (const c of palette) {
-        if (c === '-1') cleanPalette.push('-1');
-        else if (typeof c === 'string' && HEX.test(c)) cleanPalette.push(c.toLowerCase());
-        else { paletteOk = false; break; }
-      }
-      if (!paletteOk) { errors.push(`«${id}»: paleta inválida (colores #hex o '-1')`); return; }
       const pixels = Array.isArray(o?.pixels) ? o.pixels : null;
-      if (!pixels || pixels.length !== height || pixels.some(r => !Array.isArray(r) || r.length !== width)) { errors.push(`«${id}»: pixels debe ser height filas × width columnas`); return; }
-      const maxIdx = cleanPalette.length - 1;
-      let pixelsOk = true;
-      for (const row of pixels) for (const pv of row) {
-        if (!Number.isInteger(pv) || pv < -1 || pv > maxIdx) { pixelsOk = false; break; }
+      if (!imageMode) {
+        if (!palette || palette.length < 1 || palette.length > 64) { errors.push(`«${id}»: palette de 1..64 colores`); return; }
+        if (!pixels || pixels.length !== height || pixels.some(r => !Array.isArray(r) || r.length !== width)) { errors.push(`«${id}»: pixels debe ser height filas × width columnas`); return; }
+      } else if ((palette && !pixels) || (!palette && pixels)) {
+        errors.push(`«${id}»: en modo imagen, palette y pixels van juntos o no van`); return;
       }
-      if (!pixelsOk) { errors.push(`«${id}»: índice de píxel fuera de rango (-1..${maxIdx})`); return; }
       const layer = LAYERS.has(String(o?.layer)) ? String(o.layer) : 'above_floor';
-      const clean = { id, name: String(o?.name || id).slice(0, 40), width, height, layer, palette: cleanPalette, pixels: pixels.map(r => [...r]) };
+      const clean = { id, name: String(o?.name || id).slice(0, 40), width, height, layer };
+      if (imageMode) clean.image = String(o.image).trim();
+      if (palette) {
+        const cleanPalette = [];
+        let paletteOk = palette.length >= 1 && palette.length <= 64;
+        if (paletteOk) for (const c of palette) {
+          if (c === '-1') cleanPalette.push('-1');
+          else if (typeof c === 'string' && HEX.test(c)) cleanPalette.push(c.toLowerCase());
+          else { paletteOk = false; break; }
+        }
+        if (!paletteOk) { errors.push(`«${id}»: paleta inválida (colores #hex o '-1')`); return; }
+        clean.palette = cleanPalette;
+        if (pixels) {
+          const maxIdx = cleanPalette.length - 1;
+          // En modo imagen los pixels son un respaldo del pixel art anterior: pueden tener
+          // otras dimensiones que el PNG; se valida grilla rectangular e índices en rango.
+          const expH = imageMode ? pixels.length : height;
+          const expW = imageMode ? (Array.isArray(pixels[0]) ? pixels[0].length : -1) : width;
+          let pixelsOk = pixels.length > 0 && expW > 0 && pixels.length === expH && !pixels.some(r => !Array.isArray(r) || r.length !== expW);
+          if (pixelsOk) for (const row of pixels) for (const pv of row) {
+            if (!Number.isInteger(pv) || pv < -1 || pv > maxIdx) { pixelsOk = false; break; }
+          }
+          if (!pixelsOk) { errors.push(imageMode ? `«${id}»: pixels de respaldo inválidos (grilla rectangular, índices -1..${maxIdx})` : `«${id}»: pixels inválidos (height filas × width columnas, índices -1..${maxIdx})`); return; }
+          clean.pixels = pixels.map(r => [...r]);
+        }
+      }
       if (o?.walkable !== undefined) clean.walkable = o.walkable === true; // missing = se puede pisar (convención v2)
       else clean.walkable = true;
       if (o?.seat === true) clean.seat = true; // asiento interactivo (sillón)
@@ -323,6 +367,16 @@ export function createRoomAssets({ storage, repoClientDir } = {}) {
           else clean[k] = Math.round(v * 100) / 100;
         }
       }
+      // orden de horneado (0.9.10): z mayor = se dibuja encima dentro de la decoración.
+      // 0 = default y no se persiste (igual que los flags en false).
+      if (o?.z !== undefined) {
+        const z = Number(o.z);
+        if (!Number.isInteger(z) || z < -99 || z > 99) errors.push(`«${id}»: z entero -99..99`);
+        else if (z !== 0) clean.z = z;
+      }
+      // capa frontal (0.9.10): se hornea aparte y se dibuja SOBRE brillos/LED/strobes
+      // (pero debajo de los avatares). Ausente/false = capa normal.
+      if (o?.drawInFront === true) clean.drawInFront = true;
       // interactividad (interactivos de sala): 'wall' = pizarra de mensajes · 'arcade' = abre URL del juego
       let interactionKind = null;
       if (o?.interaction !== undefined) {
@@ -365,8 +419,9 @@ export function createRoomAssets({ storage, repoClientDir } = {}) {
         if (url.length > 512 || !URL_OK.test(url)) errors.push(`«${id}»: url inválida (http(s):// o /, máx 512)`);
         else clean.url = url;
       }
-      // forward-compatible con el contrato (anchors, drawInFront): pasan tal cual
-      for (const k of ['anchors', 'drawInFront']) {
+      // forward-compatible con el contrato (anchors): pasa tal cual
+      // (drawInFront dejó de ser passthrough en 0.9.10: ahora se valida arriba)
+      for (const k of ['anchors']) {
         if (o?.[k] !== undefined) clean[k] = o[k];
       }
       cleanObjects.push(clean);

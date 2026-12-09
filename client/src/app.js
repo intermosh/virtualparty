@@ -657,7 +657,7 @@ function refreshChatBar() {
     ui.chat.lockNote.hidden = true;
     ui.chat.input.disabled = muted;
     ui.chat.sendBtn.disabled = muted;
-    ui.chat.input.placeholder = muted ? 'Estás silenciado…' : (state.chatPlaceholder || 'Escribí algo… (se escucha a 3 bloques)');
+    ui.chat.input.placeholder = muted ? 'Estás silenciado…' : (state.chatPlaceholder || 'Escribí algo…');
     ui.chat.scopeBtn.hidden = !canGlobal;
     ui.chat.scopeBtn.classList.toggle('global', state.chatScope === 'global');
     ui.chat.scopeBtn.textContent = state.chatScope === 'global' ? '🌐' : '📍';

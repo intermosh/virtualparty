@@ -1,6 +1,6 @@
 {
   "name": "ciberdelia-server",
-  "version": "0.9.9",
+  "version": "0.9.12",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

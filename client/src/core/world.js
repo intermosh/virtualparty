@@ -393,6 +393,16 @@ export function buildWorld(roomId, cfg, layout) {
   ctx.translate(-bounds.minX, -bounds.minY);
   ctx.imageSmoothingEnabled = true;
 
+  // capa frontal (0.9.10): mismo tamaño/transform que bg; recibe solo la decoración
+  // con drawInFront y se dibuja sobre brillos/LED/strobes (ver frame() en game.js).
+  const fg = document.createElement('canvas');
+  fg.width = bg.width;
+  fg.height = bg.height;
+  const fctx = fg.getContext('2d');
+  fctx.scale(BG_SCALE, BG_SCALE);
+  fctx.translate(-bounds.minX, -bounds.minY);
+  fctx.imageSmoothingEnabled = true;
+
   // cielo/fondo: transparente (el CSS da el fondo); paredes detrás del piso
   if (roomId === 'venue') drawWallsVenue(ctx, theme, cols, rows);
   else drawFacadeStreet(ctx, theme, cols, rows);
@@ -408,30 +418,68 @@ export function buildWorld(roomId, cfg, layout) {
     }
   }
 
-  // decoración del pool: paredes, luego piso (x+y), luego techo
+  // tinte ambiental para la capa frontal (0.9.10): bg lo recibe como rectángulo
+  // fullscreen porque es la capa de abajo (tiñe todo a propósito); en fg el mismo
+  // truco dejaría un velo sobre los efectos, así que se tiñe una copia por objeto
+  // recortada a su alfa (destination-in). La viñeta no aplica a fg (luz directa).
+  const fgTintCache = new Map();
+  const fgSpriteFor = (def, canvas) => {
+    const s = theme.ambientStrength ?? 0.35;
+    if (!(s > 0)) return canvas;
+    let c = fgTintCache.get(def.id);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = canvas.width; c.height = canvas.height;
+      const g = c.getContext('2d');
+      g.drawImage(canvas, 0, 0);
+      g.save();
+      g.globalCompositeOperation = 'multiply';
+      g.globalAlpha = s;
+      g.fillStyle = theme.ambientTint || '#2d1f4e';
+      g.fillRect(0, 0, c.width, c.height);
+      g.restore();
+      g.save();
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(canvas, 0, 0);
+      g.restore();
+      fgTintCache.set(def.id, c);
+    }
+    return c;
+  };
+
+  // decoración del pool: orden primario por z del objeto (0.9.10; mayor = encima),
+  // desempate por profundidad iso (x+y). Los objetos con drawInFront se hornean
+  // en la capa frontal fg (sobre brillos/LED/strobes); el resto en bg.
   const decor = (layout.decoration || []).filter(d => d && Number.isFinite(d.x) && Number.isFinite(d.y));
-  const sorted = [...decor].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+  const zOf = d => {
+    const z = Number(objectPool.getDef(d.spriteId)?.z ?? 0);
+    return Number.isInteger(z) ? z : 0;
+  };
+  const sorted = [...decor].sort((a, b) => (zOf(a) - zOf(b)) || ((a.x + a.y) - (b.x + b.y)));
   for (const d of sorted) {
     if (d.x < 0 || d.y < 0 || d.x >= cols || d.y >= rows) continue; // fuera de la grilla: ignorar
     const def = objectPool.getDef(d.spriteId);
     const canvas = objectPool.getCanvas(d.spriteId);
     if (!def || !canvas) continue;
+    const front = def.drawInFront === true;
+    const target = front ? fctx : ctx;
+    const sprite = front ? fgSpriteFor(def, canvas) : canvas;
     const layer = d.layer || def.layer || 'above_floor';
     if (layer === 'wall') {
       // anclaje a muro norte (y == 0) o oeste (x == 0)
       if (d.y === 0) {
         const o = isoCorner(d.x, 0);
-        drawDecorSprite(ctx, canvas, o.x - canvas.width / 2, o.y - WALL_H + 4, def);
+        drawDecorSprite(target, sprite, o.x - sprite.width / 2, o.y - WALL_H + 4, def);
       } else if (d.x === 0) {
         const o = isoCorner(0, d.y);
-        drawDecorSprite(ctx, canvas, o.x - canvas.width / 2, o.y - WALL_H + 4, def);
+        drawDecorSprite(target, sprite, o.x - sprite.width / 2, o.y - WALL_H + 4, def);
       }
     } else if (layer === 'ceiling') {
       const o = tileCenter(d.x, d.y);
-      drawDecorSprite(ctx, canvas, o.x - canvas.width / 2, o.y - 46 - canvas.height, def);
+      drawDecorSprite(target, sprite, o.x - sprite.width / 2, o.y - 46 - sprite.height, def);
     } else {
       const o = tileCenter(d.x, d.y);
-      drawDecorSprite(ctx, canvas, o.x - canvas.width / 2, o.y + TILE_H * 0.42 - canvas.height, def);
+      drawDecorSprite(target, sprite, o.x - sprite.width / 2, o.y + TILE_H * 0.42 - sprite.height, def);
     }
   }
 
@@ -536,6 +584,7 @@ export function buildWorld(roomId, cfg, layout) {
     seats,
     getSpawn: () => ({ ...spawn }),
     bg,
+    fg,
     bgScale: BG_SCALE,
   };
 }

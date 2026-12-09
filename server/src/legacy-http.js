@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { trackKindOf } from './core/audio.js';
+import { parsePng } from './core/png.js';
 
 const MAX_UPLOAD_FALLBACK = 24 * 1024 * 1024; // fallback si no hay config; en v2 manda audio.maxUploadMb
 
@@ -166,6 +167,56 @@ export function createLegacyApi({ CLIENT_DIR, requireAdmin, requireUpload, sendJ
           sendJson(res, 200, { track });
         } catch (e) {
           console.error('upload error', e);
+          sendJson(res, 500, { error: 'No se pudo guardar el archivo' });
+        }
+      });
+      req.on('error', () => {});
+      return true;
+    }
+
+    // 0.9.10: PNG para objetos (sprites subidos desde objetos.html; máx 32×32 con alfa).
+    // Solo admin (es contenido de decoración, no DJ). Sin manifiesto: la referencia vive
+    // en el pool (def.image) y el validador exige que el archivo exista al guardar.
+    if (req.method === 'POST' && pathname === '/admin/objects/image') {
+      if (!requireAdmin(req, res)) return true;
+      const name = String(url.searchParams.get('name') || 'sprite.png').replace(/[^\w.\- ]/g, '_').slice(-80);
+      const ext = path.extname(name).toLowerCase();
+      if (ext !== '.png') {
+        sendJson(res, 400, { error: 'format_not_supported', detail: 'Subí un PNG (.png) de 32×32 como máximo, con transparencia' });
+        return true;
+      }
+      const MAX_IMAGE_BYTES = 64 * 1024;
+      const chunks = [];
+      let size = 0;
+      let tooBig = false;
+      req.on('data', c => {
+        size += c.length;
+        if (size > MAX_IMAGE_BYTES) { tooBig = true; return; } // seguir drenando, no bufferizar más
+        chunks.push(c);
+      });
+      req.on('end', () => {
+        if (tooBig) return sendJson(res, 413, { error: 'image_too_big', detail: 'El PNG supera los 64 KB' });
+        const buf = Buffer.concat(chunks);
+        let meta;
+        try {
+          meta = parsePng(buf);
+        } catch {
+          return sendJson(res, 400, { error: 'bad_png', detail: 'El archivo no es un PNG válido' });
+        }
+        if (meta.width > 32 || meta.height > 32) {
+          return sendJson(res, 400, { error: 'image_too_big', detail: `El PNG mide ${meta.width}×${meta.height}; el máximo es 32×32` });
+        }
+        if (!meta.hasAlpha) {
+          return sendJson(res, 400, { error: 'image_no_alpha', detail: 'El PNG no tiene transparencia (usá un PNG con canal alfa)' });
+        }
+        const id = 'img-' + crypto.randomBytes(6).toString('hex');
+        try {
+          const dest = path.join(UPLOAD_DIR, id + '.png');
+          fs.writeFileSync(dest + '.tmp', buf);
+          fs.renameSync(dest + '.tmp', dest);
+          sendJson(res, 200, { image: { id, url: '/assets/uploads/' + id + '.png', width: meta.width, height: meta.height, bytes: buf.length } });
+        } catch (e) {
+          console.error('image upload error', e);
           sendJson(res, 500, { error: 'No se pudo guardar el archivo' });
         }
       });

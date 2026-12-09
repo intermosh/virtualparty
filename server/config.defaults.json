@@ -221,7 +221,7 @@
   },
   "ui": {
     "strings": {
-      "chatPlaceholder": "Escribí algo… (se escucha a 3 bloques)",
+      "chatPlaceholder": "Escribí algo…",
       "redeemTitle": "Entrada",
       "venueFull": "Está lleno, esperá afuera"
     }

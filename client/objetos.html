@@ -78,6 +78,21 @@
     .brush-chip { display:inline-flex; align-items:center; gap:6px; vertical-align:-2px; }
     .brush-chip .chip { width:16px; height:16px; border-radius:4px; border:1px solid var(--border); display:inline-block; }
 
+    /* ── colores rápidos + backup (0.9.12) ── */
+    .pixel-row { display:flex; gap:10px; align-items:flex-start; }
+    .pixel-row .pixel-holder { flex:1; min-width:0; }
+    .swatches { display:grid; grid-template-columns:repeat(2, 24px); gap:4px; align-content:start;
+      border:1px solid var(--border); border-radius:12px; padding:8px 6px; background:var(--panel2); }
+    .swatches .sw-label { grid-column:span 2; text-align:center; font-size:13px; line-height:1; padding-bottom:2px; }
+    .swatches .sw { width:24px; height:24px; min-height:0; padding:0; border-radius:6px;
+      border:1px solid rgba(148,163,184,.35); }
+    .swatches .sw:hover { border-color:#fff; }
+    .swatches .sw.active { outline:2px solid var(--cyan); outline-offset:1px; }
+    .swatches.off { opacity:.45; }
+    .topstatus { font-size:11.5px; color:var(--muted); white-space:nowrap; }
+    .topstatus.ok { color:#a7f3d0; }
+    .topstatus.err { color:#fda4af; }
+
     /* ── lista de objetos ── */
     .obj-list { display:flex; flex-direction:column; gap:6px; max-height:240px; overflow:auto; margin-top:8px; }
     .obj-item { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:10px; border:1px solid var(--border);
@@ -119,6 +134,13 @@
     .glow-section { margin-top:14px; border-top:1px solid var(--border); padding-top:14px; grid-column:span 2; }
     .glow-section h2 { color:var(--yellow); font-size:13px; letter-spacing:.02em; }
     .glow-section input[type=range] { width:100%; accent-color:var(--cyan); }
+    .png-section { margin-top:14px; border-top:1px solid var(--border); padding-top:14px; }
+    .png-section h2 { font-size:13px; letter-spacing:.02em; }
+    #pngPreview { image-rendering:pixelated; max-width:160px; max-height:160px;
+      background:repeating-conic-gradient(#2a2a3c 0 25%, #17171f 0 50%) 0 0/16px 16px;
+      border:1px solid var(--border); border-radius:6px; }
+    #pngFile { font-size:12px; max-width:220px; }
+    .obj-item img { image-rendering:pixelated; height:44px; width:auto; max-width:56px; }
     .glow-val { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--cyan); }
   </style>
 </head>
@@ -144,6 +166,8 @@
         <a class="navlink" href="/editor.html">🎪 Editor de sala</a>
         <a class="navlink" href="/avatar-editor.html">🎭 Editor de avatares</a>
         <a class="navlink" href="/config.html">⚙️ Admin config</a>
+        <button class="navlink" id="backupBtn" type="button" title="Descarga todos los .json personalizados en un .zip con la fecha de hoy">⬇ Backup</button>
+        <span class="topstatus" id="backupStatus" role="status"></span>
         <span class="pill" id="dirtyPill">sin cambios</span>
         <button class="logout" id="logoutBtn" type="button">Salir</button>
       </div>
@@ -174,9 +198,12 @@
             <button class="btn-small" id="clearBtn" type="button">🧹 Vaciar</button>
           </div>
 
-          <div class="pixel-holder" id="pixelHolder">
+          <div class="pixel-row">
+            <div class="swatches" id="swatchCol" title="Colores rápidos: clic para pintar con ese color (estilo paint)"></div>
+            <div class="pixel-holder" id="pixelHolder">
             <canvas id="pixelCanvas"></canvas>
             <div class="canvas-hint">Click/arrastre = pintar · botón derecho = borrar · rueda = zoom</div>
+            </div>
           </div>
           <div class="canvas-status" id="canvasStatus">
             <span class="brush-chip">Pincel: <span class="chip" id="brushChip"></span> <span id="brushLabel"></span></span>
@@ -217,6 +244,21 @@
                 </label>
                 <button id="applySizeBtn" class="btn-small" type="button">Aplicar tamaño</button>
               </div>
+              <div class="png-section full" id="pngSection">
+                <h2>🖼️ PNG (en lugar de pixel art)</h2>
+                <div id="pngPreviewWrap" hidden>
+                  <img id="pngPreview" alt="PNG del objeto" />
+                  <div class="row" style="margin-top:6px">
+                    <code id="pngDims"></code>
+                    <button id="pngRemoveBtn" class="btn-small" type="button">Quitar PNG</button>
+                  </div>
+                </div>
+                <div class="row" id="pngUploadRow">
+                  <input id="pngFile" type="file" accept=".png,image/png" />
+                  <button id="pngUploadBtn" class="btn-small" type="button">Subir PNG</button>
+                </div>
+                <p class="hint" id="pngStatus">PNG transparente de 32×32 como máximo. Se dibuja a tamaño natural en la sala.</p>
+              </div>
               <label class="full">Capa
                 <select id="objLayer">
                   <option value="above_floor">Piso (above_floor)</option>
@@ -224,6 +266,10 @@
                   <option value="ceiling">Techo (ceiling)</option>
                 </select>
               </label>
+              <label class="full">Orden Z (mayor = se dibuja encima de otros objetos)
+                <input id="objZ" type="number" min="-99" max="99" step="1" />
+              </label>
+              <label class="check full"><input type="checkbox" id="objFront" /><span>🪟 Al frente (se dibuja sobre brillos, LED y strobes)</span></label>
               <label class="check full"><input type="checkbox" id="objWalkable" /><span>Se puede pisar (destildado = bloquea su celda)</span></label>
               <label class="check full"><input type="checkbox" id="objSeat" /><span>🪑 Es asiento (el avatar puede sentarse encima)</span></label>
               <label class="check full"><input type="checkbox" id="objGlow" /><span>✨ Brilla en la sala (ajustes abajo ↓)</span></label>
@@ -420,7 +466,7 @@ const undo = () => {
   if (!prev) { $('#canvasStatus').textContent = 'Nada que deshacer.'; return; }
   state.pool = JSON.parse(prev);
   if (!selected()) state.selectedId = state.pool.objects[0]?.id ?? null;
-  state.brush = Math.min(state.brush, (selected()?.palette.length ?? 1) - 1);
+  state.brush = Math.min(state.brush, (selected()?.palette?.length ?? 1) - 1);
   syncProps(); // 0.9.9: el panel (props/LED/brillo) refleja lo deshecho, no solo el canvas
   markDirty();
 };
@@ -445,9 +491,42 @@ function bakeToCanvas(def, pixelSize) {
 }
 
 // ── render principal ───────────────────────────────────
+const pngImgCache = new Map(); // url -> { img, ok } (vista previa del modo PNG)
+// modo PNG: damero + imagen (lo mismo que hornea la sala, ampliado)
+function renderPngCanvas(def) {
+  const z = state.zoom;
+  canvas.width = Math.max(1, def.width * z);
+  canvas.height = Math.max(1, def.height * z);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const s = Math.max(4, Math.floor(z / 2));
+  for (let y = 0; y < canvas.height; y += s) for (let x = 0; x < canvas.width; x += s) {
+    ctx.fillStyle = (((x + y) / s) | 0) % 2 ? '#26263a' : '#14141f';
+    ctx.fillRect(x, y, s, s);
+  }
+  let e = pngImgCache.get(def.image);
+  if (!e) {
+    const img = new Image();
+    e = { img, ok: false };
+    pngImgCache.set(def.image, e);
+    img.onload = () => { e.ok = true; if (selected()?.image === def.image) renderPixelCanvas(); };
+    img.onerror = () => { pngImgCache.delete(def.image); };
+    img.src = def.image;
+    return;
+  }
+  if (e.ok) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(e.img, 0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+  }
+}
 function renderPixelCanvas() {
   const def = selected();
   if (!def) { canvas.width = 1; canvas.height = 1; $('#canvasTitle').textContent = '🧰 Sin objeto'; return; }
+  if (def.image) {
+    $('#canvasTitle').textContent = `🖼️ ${def.name || def.id} · ${def.width}×${def.height} PNG`;
+    renderPngCanvas(def);
+    return;
+  }
   $('#canvasTitle').textContent = `🧰 ${def.name || def.id} · ${def.width}×${def.height}`;
   const z = state.zoom;
   canvas.width = def.width * z;
@@ -481,10 +560,17 @@ function renderObjList() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'obj-item' + (def.id === state.selectedId ? ' active' : '');
-    const cv = document.createElement('canvas');
-    const baked = bakeToCanvas(def, 3);
-    cv.width = baked.width; cv.height = baked.height;
-    cv.getContext('2d').drawImage(baked, 0, 0);
+    let cv;
+    if (def.image) {
+      cv = document.createElement('img');
+      cv.src = def.image;
+      cv.alt = '';
+    } else {
+      cv = document.createElement('canvas');
+      const baked = bakeToCanvas(def, 3);
+      cv.width = baked.width; cv.height = baked.height;
+      cv.getContext('2d').drawImage(baked, 0, 0);
+    }
     const meta = document.createElement('div');
     meta.className = 'meta';
     const layerTag = def.layer === 'above_floor' ? 'Piso' : def.layer === 'wall' ? 'Pared' : 'Techo';
@@ -495,7 +581,7 @@ function renderObjList() {
     btn.addEventListener('click', () => {
       if (state.dirty && !window.confirm('Hay cambios sin guardar. ¿Cambiar de objeto y descartarlos?')) return;
       state.selectedId = def.id;
-      state.brush = Math.min(state.brush, def.palette.length - 1);
+      state.brush = def.palette ? Math.min(state.brush, def.palette.length - 1) : 0;
       state.undoStack = [];
       state.dirty = false;
       $('#dirtyPill').textContent = 'sin cambios';
@@ -513,6 +599,8 @@ function renderPalette() {
   const host = $('#paletteList');
   host.innerHTML = '';
   if (!def) return;
+  if (def.image) { host.innerHTML = '<p class="hint" style="margin:0">🎨 Paleta pausada en modo PNG (se conserva si la había).</p>'; return; }
+  if (!def.palette) return;
   def.palette.forEach((color, i) => {
     const row = document.createElement('div');
     row.className = 'pal-row' + (state.brush === i ? ' active' : '');
@@ -586,7 +674,8 @@ const updateBrushChip = () => {
   const chip = $('#brushChip');
   const label = $('#brushLabel');
   if (!def) { chip.style.background = 'transparent'; label.textContent = '—'; return; }
-  const c = def.palette[state.brush];
+  const c = def.palette?.[state.brush];
+  if (c == null) { chip.style.background = 'transparent'; label.textContent = def.image ? 'PNG 🖼️' : '—'; return; }
   chip.style.background = c === '-1' ? 'repeating-conic-gradient(#1c1c2a 0% 25%, #12121c 0% 50%) 0 0 / 8px 8px' : c;
   label.textContent = c === '-1' ? `#${state.brush} (transparente)` : `#${state.brush} ${c}`;
 };
@@ -598,6 +687,13 @@ function syncProps() {
   $('#objWidth').value = def?.width ?? '';
   $('#objHeight').value = def?.height ?? '';
   $('#objLayer').value = def?.layer || 'above_floor';
+  $('#objZ').value = Number.isInteger(def?.z) ? def.z : 0;
+  $('#objFront').checked = def ? def.drawInFront === true : false;
+  const imgMode = !!def?.image;
+  $('#objWidth').disabled = imgMode;
+  $('#objHeight').disabled = imgMode;
+  $('#applySizeBtn').disabled = imgMode;
+  syncPngUI(def);
   const walk = $('#objWalkable');
   walk.checked = def ? def.walkable !== false : false;
   walk.disabled = (def?.layer || 'above_floor') !== 'above_floor';
@@ -615,9 +711,71 @@ function syncProps() {
   updateBrushChip();
 }
 
+// ── modo PNG (0.9.10) ────────────────────────────────────
+const pngStatus = (msg, kind = '') => {
+  const el = $('#pngStatus');
+  el.textContent = msg;
+  el.className = kind === 'error' ? 'status err' : kind === 'ok' ? 'status ok' : 'hint';
+};
+let lastPngMode = null;
+function syncPngUI(def) {
+  const on = !!def?.image;
+  $('#pngPreviewWrap').hidden = !on;
+  $('#pngUploadRow').style.display = on ? 'none' : '';
+  if (on) {
+    $('#pngPreview').src = def.image;
+    $('#pngDims').textContent = `${def.width}×${def.height}`;
+  }
+  if (on !== lastPngMode) {
+    lastPngMode = on;
+    pngStatus(on
+      ? 'Modo PNG: el pixel art queda pausado (se conserva si lo había).'
+      : 'PNG transparente de 32×32 como máximo. Se dibuja a tamaño natural en la sala.');
+  }
+}
+$('#pngUploadBtn').addEventListener('click', async () => {
+  const def = selected();
+  if (!def) return;
+  const file = $('#pngFile').files?.[0];
+  if (!file) { pngStatus('Elegí un archivo .png primero.', 'error'); return; }
+  if (!/\.png$/i.test(file.name || '') && file.type !== 'image/png') { pngStatus('Tiene que ser un .png.', 'error'); return; }
+  if (file.size > 64 * 1024) { pngStatus('El PNG supera los 64 KB.', 'error'); return; }
+  pngStatus('Subiendo…');
+  try {
+    const res = await fetch('/admin/objects/image?name=' + encodeURIComponent(file.name || 'sprite.png'), {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + tokenStore.get() },
+      body: file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data && (data.detail || data.error)) || ('HTTP ' + res.status));
+    pushUndo();
+    def.image = data.image.url;
+    def.width = data.image.width;
+    def.height = data.image.height;
+    $('#pngFile').value = '';
+    syncProps();
+    markDirty();
+    pngStatus(`PNG ${data.image.width}×${data.image.height} listo ✓ (acordate de guardar el pool)`, 'ok');
+  } catch (e) {
+    pngStatus('Error: ' + e.message, 'error');
+  }
+});
+$('#pngRemoveBtn').addEventListener('click', () => {
+  const def = selected();
+  if (!def?.image) return;
+  pushUndo();
+  delete def.image;
+  if (!Array.isArray(def.pixels)) def.pixels = blankRows(def.width, def.height);
+  if (!Array.isArray(def.palette)) def.palette = ['-1', '#22d3ee', '#f472b6', '#e2e8f0'];
+  syncProps();
+  markDirty();
+});
+
 function renderAll() {
   renderObjList();
   renderPalette();
+  renderSwatches();
   renderPixelCanvas();
   updateBrushChip();
   const def = selected();
@@ -636,7 +794,7 @@ const inPx = (def, x, y) => x >= 0 && y >= 0 && x < def.width && y < def.height;
 
 function paintAt(x, y, stroke) {
   const def = selected();
-  if (!def || !inPx(def, x, y)) return;
+  if (!def || !inPx(def, x, y) || !def.pixels) return;
   const target = (state.tool === 'eraser' || stroke?.forceErase) ? -1 : state.brush;
   if (def.pixels[y][x] === target) return;
   if (stroke && !stroke.undoPushed) { pushUndo(); stroke.undoPushed = true; } else if (!stroke) pushUndo();
@@ -645,7 +803,7 @@ function paintAt(x, y, stroke) {
 }
 function floodFill(x, y) {
   const def = selected();
-  if (!def || !inPx(def, x, y)) return;
+  if (!def || !inPx(def, x, y) || !def.pixels) return;
   const target = state.tool === 'eraser' ? -1 : state.brush;
   const from = def.pixels[y][x];
   if (from === target) return;
@@ -660,10 +818,68 @@ function floodFill(x, y) {
   markDirty();
 }
 
+// ── columna de colores rápidos (0.9.12, estilo paint) ──
+// NO toca la Paleta: clic = pintar con ese color. Si falta en la paleta del
+// objeto se agrega (igual que «＋ Color»: pushUndo + markDirty); si ya está,
+// solo cambia el pincel (igual que clicar una fila de la paleta).
+const SWATCH_COLORS = [
+  '#000000', '#ffffff',
+  '#2b2b2b', '#c3c3c3',
+  '#7f7f7f', '#eeeeee',
+  '#880015', '#ff0000',
+  '#ed1c24', '#ffaec9',
+  '#b97a57', '#ff7f27',
+  '#ffc90e', '#fff200',
+  '#efe4b0', '#22b14c',
+  '#b5e61d', '#00a2e8',
+  '#99d9ea', '#3f48cc',
+  '#7092be', '#a349a4',
+  '#c8bfe7', '#f472b6',
+  '#22d3ee', '#e2e8f0',
+  '#8b5cf6', '#facc15',
+  '#4ade80', '#fb7185',
+  '#a3e635', '#f97316',
+];
+function renderSwatches() {
+  const host = $('#swatchCol');
+  if (!host) return;
+  const def = selected();
+  const off = !def || !!def.image || !Array.isArray(def.palette);
+  host.classList.toggle('off', off);
+  const cur = !off && typeof def.palette[state.brush] === 'string' ? def.palette[state.brush].toLowerCase() : '';
+  host.innerHTML = '<div class="sw-label" title="Colores rápidos">🎨</div>';
+  for (const hex of SWATCH_COLORS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sw' + (hex === cur ? ' active' : '');
+    b.style.background = hex;
+    b.title = hex;
+    b.disabled = off;
+    b.addEventListener('click', () => setBrushColor(hex));
+    host.append(b);
+  }
+}
+function setBrushColor(hex) {
+  const def = selected();
+  if (!def || def.image || !def.palette) return;
+  let idx = def.palette.findIndex(c => typeof c === 'string' && c.toLowerCase() === hex);
+  if (idx < 0) {
+    if (def.palette.length >= MAX_PALETTE) { setSaveStatus('Máximo 64 colores por objeto.', 'err'); return; }
+    pushUndo();
+    def.palette.push(hex);
+    idx = def.palette.length - 1;
+    state.brush = idx;
+    markDirty();
+  } else {
+    state.brush = idx;
+    renderAll();
+  }
+}
+
 let stroke = null;
 canvas.addEventListener('pointerdown', e => {
   const def = selected();
-  if (!def) return;
+  if (!def || def.image) return;
   e.preventDefault();
   canvas.setPointerCapture(e.pointerId);
   const { x, y } = eventCell(e);
@@ -675,8 +891,9 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   const def = selected();
   if (!def) return;
+  if (def.image) { $('#canvasStatus').textContent = '🖼️ Modo PNG: la grilla está pausada (Quitar PNG para volver al pixel art).'; return; }
   const { x, y } = eventCell(e);
-  const idx = inPx(def, x, y) ? def.pixels[y][x] : null;
+  const idx = inPx(def, x, y) && def.pixels ? def.pixels[y][x] : null;
   $('#canvasStatus').innerHTML = `<span class="brush-chip">Pincel: <span class="chip" id="brushChip"></span> <span id="brushLabel"></span></span> &nbsp;·&nbsp; celda (${x}, ${y})${idx != null ? ` · índice ${idx}` : ''}`;
   updateBrushChip();
   if (stroke) paintAt(x, y, stroke);
@@ -699,7 +916,7 @@ $$('.tool[data-tool]').forEach(btn => btn.addEventListener('click', () => {
 $('#undoBtn').addEventListener('click', undo);
 $('#clearBtn').addEventListener('click', () => {
   const def = selected();
-  if (!def) return;
+  if (!def || def.image) return;
   if (!window.confirm(`¿Vaciar todos los píxeles de «${def.id}»?`)) return;
   pushUndo();
   def.pixels = blankRows(def.width, def.height);
@@ -745,7 +962,7 @@ $('#objName').addEventListener('input', e => {
 });
 $('#applySizeBtn').addEventListener('click', () => {
   const def = selected();
-  if (!def) return;
+  if (!def || def.image) return;
   const w = clamp(Math.floor(Number($('#objWidth').value)) || def.width, 1, MAX_DIM);
   const h = clamp(Math.floor(Number($('#objHeight').value)) || def.height, 1, MAX_DIM);
   $('#objWidth').value = w; $('#objHeight').value = h;
@@ -766,6 +983,22 @@ $('#objLayer').addEventListener('change', e => {
   def.layer = e.target.value;
   if (def.layer !== 'above_floor') def.walkable = true; // paredes/techo no bloquean
   syncProps();
+  markDirty();
+});
+$('#objZ').addEventListener('change', e => {
+  const def = selected();
+  if (!def) return;
+  pushUndo();
+  const z = Math.floor(Number(e.target.value));
+  if (!Number.isInteger(z) || z === 0) delete def.z; else def.z = Math.min(99, Math.max(-99, z));
+  syncProps();
+  markDirty();
+});
+$('#objFront').addEventListener('change', e => {
+  const def = selected();
+  if (!def) return;
+  pushUndo();
+  if (e.target.checked) def.drawInFront = true; else delete def.drawInFront;
   markDirty();
 });
 $('#objWalkable').addEventListener('change', e => {
@@ -884,7 +1117,7 @@ $('#poolPixelSize').addEventListener('change', e => {
 });
 $('#addColorBtn').addEventListener('click', () => {
   const def = selected();
-  if (!def) return;
+  if (!def || def.image || !def.palette) return;
   if (def.palette.length >= MAX_PALETTE) { setSaveStatus('Máximo 64 colores por objeto.', 'err'); return; }
   pushUndo();
   def.palette.push('#ffffff');
@@ -1007,6 +1240,36 @@ async function loadPool() {
   state.undoStack = [];
   state.dirty = false;
 }
+// ── backup de personalización (0.9.12): baja el .zip del servidor ──
+const setBackupStatus = (msg, cls = '') => {
+  const el = $('#backupStatus');
+  el.textContent = msg;
+  el.className = 'topstatus' + (cls ? ' ' + cls : '');
+};
+$('#backupBtn').addEventListener('click', async () => {
+  const btn = $('#backupBtn');
+  btn.disabled = true;
+  setBackupStatus('Armando backup…');
+  try {
+    const res = await fetch('/admin/backup', { headers: { 'Authorization': 'Bearer ' + tokenStore.get() } });
+    if (!res.ok) throw new Error(res.status === 401 ? 'sesión vencida (reingresá)' : 'HTTP ' + res.status);
+    const blob = await res.blob();
+    const m = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+    const name = m ? m[1] : 'ciberdelia-backup.zip';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setBackupStatus(`✓ ${name}`, 'ok');
+  } catch (e) {
+    setBackupStatus('Error: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
 $('#saveBtn').addEventListener('click', async () => {
   // validación de cliente previa (el servidor igual revalida todo)
   const ids = new Set();

@@ -239,6 +239,24 @@ export function createConfigManager(storage, { onSave } = {}) {
     } catch (e) {
       console.error('[config] migración danceDurationMs falló (el schema ya no lo expone):', e.message);
     }
+    // migración idempotente (0.9.10): placeholder del chat sin el "(se escucha a 3 bloques)".
+    // Solo toca el valor si es EXACTAMENTE el default viejo (una edición del admin se respeta).
+    try {
+      if (current.ui?.strings?.chatPlaceholder === 'Escribí algo… (se escucha a 3 bloques)') {
+        const merged = JSON.parse(JSON.stringify(current));
+        delete merged.__version;
+        merged.ui = merged.ui || {};
+        merged.ui.strings = { ...(merged.ui.strings || {}), chatPlaceholder: 'Escribí algo…' };
+        const version = (current.__version || 1) + 1;
+        await persistVersioned(merged, version);
+        stored = { schemaVersion: 1, version, ...merged };
+        current = mergeValues(defaults, stored);
+        current.__version = version;
+        console.log('[config] migración: chatPlaceholder sin el alcance entre paréntesis', `(v${version})`);
+      }
+    } catch (e) {
+      console.error('[config] migración chatPlaceholder falló (el default igual la incluye):', e.message);
+    }
     // migración idempotente: pantalla gigante 3× el muro (etapa 12, «Fix: TV 3× alto del muro»).
     // - scalePct (10–100, 100 = 3× wallHeightUnits) reemplaza a widthTiles/heightUnits/elevationUnits:
     //   la pantalla es SIEMPRE 16:9, apoyada en el piso, sobresaliendo por encima del muro.

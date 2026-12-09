@@ -173,6 +173,11 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     const a = arcadeTileOf();
     return a ? arcadeScreenOf(a) : null;
   };
+  // sillas (0.9.10): mismo patrón que arcadeScreenOf (las sillas son más bajas: -45)
+  const seatScreenOf = s => {
+    const iso = tileCenter(s.x + 0.5, s.y + 0.5);
+    return camera.worldToScreen(iso.x, iso.y + TILE_H * 0.42 - 45);
+  };
   /** ¿Punto de mundo isométrico dentro de la banda del muro norte? A=(0,0) → B=(cols·32, cols·16), alto WALL_H */
   const inNorthWall = (wx, wy) => {
     const bx = world.cols * (TILE_W / 2), by = world.cols * (TILE_H / 2);
@@ -626,6 +631,17 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
           return;
         }
       }
+      // sillas candidatas (0.9.10): se escanean ANTES que los arcades para el closest-wins
+      // de abajo (el reclamo sigue en su rama, después). Gana la MÁS CERCANA al tap.
+      const seats = Array.isArray(world.seats) ? world.seats : [];
+      const seatHitR = Math.max(46, 66 * (camera.getState().zoom / 2));
+      let bestSeat = null, bestSeatDist = Infinity;
+      for (const st of seats) {
+        const sp = seatScreenOf(st);
+        if (!sp) continue;
+        const dd = Math.hypot(p.x - sp.x, p.y - sp.y);
+        if (dd < seatHitR && dd < bestSeatDist) { bestSeat = st; bestSeatDist = dd; }
+      }
       // arcade: máquinas sobre piso (hit círculo); cada una abre SU juego.
       // Las máquinas pueden ser adyacentes en la grilla (~36 px en pantalla) — gana la MÁS CERCANA, no la primera.
       {
@@ -637,12 +653,31 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
           const d = Math.hypot(p.x - s.x, p.y - s.y);
           if (d < hitR && d < bestDist) { best = a; bestDist = d; }
         }
-        if (best) {
+        // si el tap cayó más cerca de una silla que del arcade, la silla gana (empate = arcade, como antes)
+        if (best && !(bestSeat && bestSeatDist < bestDist)) {
           if (!nearTo(best.x, best.y)) { notice('Acercate al arcade para jugar 🕹️'); return; }
           addMarker(best.x, best.y);
           if (typeof onOpenArcade === 'function') onOpenArcade(best.url || '/games/arcade-demo.html');
           return;
         }
+      }
+      // sillas (0.9.10): tocar una silla cercana te sienta desde cualquier lado, sin
+      // embocarle al tile exacto (candidatas escaneadas arriba, antes que los arcades).
+      // El servidor valida la adyacencia real (Chebyshev ≤ 1, los 8 vecinos).
+      if (bestSeat) {
+        addMarker(bestSeat.x, bestSeat.y);
+        if (selfSeat && selfSeat.x === bestSeat.x && selfSeat.y === bestSeat.y) {
+          if (typeof send === 'function') send('seat.stand', {}); // tap en tu silla = pararse
+          return;
+        }
+        if (seatOccupiedByRemote(bestSeat.x, bestSeat.y)) { notice('Ese sillón está ocupado 🪑'); return; }
+        const sl = selfTileLive();
+        if (Math.max(Math.abs(bestSeat.x - sl.x), Math.abs(bestSeat.y - sl.y)) > 1) {
+          notice('Acercate al sillón para sentarte 🪑');
+          return;
+        }
+        if (typeof send === 'function') send('seat.sit', { x: bestSeat.x, y: bestSeat.y });
+        return;
       }
       // La Pared: banda completa donde esté montada (oeste por defecto desde la etapa 12)
       const wt = wallTileOf();
@@ -1068,6 +1103,9 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     drawWallMarquee(t);
     drawStrobeFloor(t);
 
+    // capa frontal horneada (objetos con drawInFront): sobre los efectos, bajo las entidades
+    if (world.fg) ctx.drawImage(world.fg, world.bounds.minX, world.bounds.minY, world.bounds.w, world.bounds.h);
+
     // marcadores de tap + entidades (remotos y propio, ordenados por profundidad)
     drawMarkers(now);
     drawEntities(t);
@@ -1086,6 +1124,7 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     world.grid = rebuilt.grid;
     world.tileMap = rebuilt.tileMap;
     world.bg = rebuilt.bg;
+    world.fg = rebuilt.fg;
     world.bgScale = rebuilt.bgScale;
     world.roomName = rebuilt.roomName;
     world.theme = rebuilt.theme;
@@ -1280,6 +1319,7 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     arcadeScreen: () => (arcadeTileOf() ? arcadeScreen() : null),
     arcadeDecors: () => arcadeDecorsOf(), // [{x,y,url,spriteId}] — e2e/diagnóstico
     arcadeScreenAt: (x, y) => arcadeScreenOf({ x, y }),
+    seatScreenAt: (x, y) => seatScreenOf({ x, y }), // tap-to-sit 0.9.10 — e2e/diagnóstico
     wallDebug: () => ({
       count: wallMessages.length,
       text: marqueeText(),

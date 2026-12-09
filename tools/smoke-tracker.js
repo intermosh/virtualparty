@@ -129,7 +129,7 @@ const fakeMp3 = Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x00]), crypto.ran
   // ── 0. versión + CSP ──
   {
     const hz = await fetch(`${BASE}/healthz`).then(r => r.json());
-    check('/healthz.version es 0.9.9', hz.version === '0.9.9');
+    check('/healthz.version es 0.9.12', hz.version === '0.9.12');
     const csp = (await fetch(`${BASE}/`).then(r => r.headers.get('content-security-policy'))) || '';
     check("CSP trae 'wasm-unsafe-eval' en script-src", csp.includes("'wasm-unsafe-eval'"));
   }

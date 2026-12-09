@@ -14,7 +14,10 @@ class ObjectPool {
     const data = await res.json();
     this.pixelSize = data.pixelSize || 8;
     this.objects.clear();
-    for (const def of data.objects || []) this.bake(def);
+    for (const def of data.objects || []) {
+      if (def && def.image) await this.bakeImage(def);
+      else this.bake(def);
+    }
     return this;
   }
   bake(def) {
@@ -32,6 +35,32 @@ class ObjectPool {
         if (!color || color === '-1') continue;
         ctx.fillStyle = color;
         ctx.fillRect(x * px, y * px, px, px);
+      }
+    }
+    this.objects.set(def.id, { def, canvas: c });
+  }
+  /* Sprite PNG subido (0.9.10): se dibuja a tamaño natural (sin ×pixelSize).
+     Si la carga falla, placeholder a cuadros (visible) en lugar de silencio. */
+  async bakeImage(def) {
+    const w = Math.max(1, def.width | 0), h = Math.max(1, def.height | 0);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    try {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = window.vppApi(def.image);
+      await img.decode();
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true;
+      g.clearRect(0, 0, w, h);
+      g.drawImage(img, 0, 0, w, h);
+    } catch (e) {
+      console.warn('[pool] no se pudo cargar el PNG de', def.id, def.image);
+      const g = c.getContext('2d');
+      const s = Math.max(2, Math.floor(Math.min(w, h) / 4));
+      for (let y = 0; y < h; y += s) for (let x = 0; x < w; x += s) {
+        g.fillStyle = (((x + y) / s) | 0) % 2 ? '#ff00ff' : '#111111';
+        g.fillRect(x, y, s, s);
       }
     }
     this.objects.set(def.id, { def, canvas: c });

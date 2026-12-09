@@ -487,9 +487,10 @@ function render() {
   const world = preview();
   ctx.setTransform(dpr * state.cam.zoom, 0, 0, dpr * state.cam.zoom, dpr * state.cam.x, dpr * state.cam.y);
 
-  // sala horneada (el mismo bg que ve el juego)
+  // sala horneada (el mismo bg + fg que ve el juego)
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(world.bg, world.bounds.minX, world.bounds.minY, world.bounds.w, world.bounds.h);
+  if (world.fg) ctx.drawImage(world.fg, world.bounds.minX, world.bounds.minY, world.bounds.w, world.bounds.h);
 
   // grilla
   ctx.lineWidth = 1 / state.cam.zoom;
