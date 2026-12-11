@@ -212,7 +212,7 @@ export function createSessionManager(storage, { getConfig, isValidAvatar } = {})
       name: session.name,
       userId: session.userId,
       pos: session.pos || null,
-      seat: session.seat ? { x: session.seat.x, y: session.seat.y, dir: session.seat.dir || 's' } : null,
+      seat: session.seat ? { x: session.seat.x, y: session.seat.y, dir: session.seat.dir || 's', cx: session.seat.cx, cy: session.seat.cy, ax: session.seat.ax, ay: session.seat.ay, unit: session.seat.unit } : null,
       muted: isMuted(session),
       mutedUntil: Number(session.mutedUntil) || 0,
       serverTime: now(),

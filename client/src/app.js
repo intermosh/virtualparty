@@ -910,24 +910,16 @@ async function showStreet(session, resumed) {
       onOpenWall: openWall,      // tocar la pared abre el popup para escribir
       onOpenArcade: openArcade,  // tocar la máquina abre el juego (ventana sin decoración)
       onNotice: msg => toast(msg, 2600), // 0.9.3: avisos de proximidad del mundo
-      onSeatState: s => {
+      onSeatState: s => { // 0.10.0: sin botón «Sentarse» (tocar el sofá sienta); queda «Levantarse»
         state.seatState = s || null;
         if (!ui.act.sit) return;
         if (!s) { ui.act.sit.hidden = true; return; }
         ui.act.sit.hidden = false;
-        ui.act.sit.dataset.mode = s.mode;
-        if (s.mode === 'occupied') {
-          ui.act.sit.textContent = '🪑 Ocupado';
-          ui.act.sit.title = 'Ese sillón está ocupado';
-          ui.act.sit.disabled = true;
-          ui.act.sit.setAttribute('aria-label', 'Ese sillón está ocupado');
-          ui.act.sit.setAttribute('aria-disabled', 'true');
-          return;
-        }
+        ui.act.sit.dataset.mode = 'stand';
         ui.act.sit.disabled = false;
         ui.act.sit.removeAttribute('aria-disabled');
-        ui.act.sit.textContent = s.mode === 'sit' ? '🪑 Sentarse' : '🪑 Levantarse';
-        ui.act.sit.title = s.mode === 'sit' ? 'Sentarse en el sillón' : 'Levantarse del sillón';
+        ui.act.sit.textContent = '🪑 Levantarse';
+        ui.act.sit.title = 'Levantarse del sillón';
         ui.act.sit.setAttribute('aria-label', ui.act.sit.title);
       },
       onAvatarTap: tap => {
@@ -1435,10 +1427,8 @@ ui.audioUnlock.addEventListener('click', () => { liveAudio.unlock(); });
 ui.act.dance.addEventListener('click', () => sendAction('dance'));
 ui.act.jump.addEventListener('click', () => sendAction('jump'));
 ui.act.sit.addEventListener('click', () => {
-  const s = state.seatState;
-  if (!s || s.mode === 'occupied') return;
-  if (s.mode === 'sit') net.send('seat.sit', { x: s.seat.x, y: s.seat.y });
-  else net.send('seat.stand', {});
+  if (!state.seatState) return;
+  net.send('seat.stand', {});
 });
 ui.act.wave.addEventListener('click', () => sendAction('wave'));
 ui.mic.close.addEventListener('click', closeMicPopover);

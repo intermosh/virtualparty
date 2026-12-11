@@ -6,6 +6,8 @@
 
 import { TILE_W, TILE_H, WALL_H, isoCorner, tileCenter } from './camera.js';
 import { objectPool } from './pool.js';
+import { footprintCells, footprintCentroid, blocksCell, seatUnits } from './footprint.js';
+import { resolveDepth } from './depth.js';
 
 const DEFAULT_GRID = { cols: 18, rows: 12, tileWidth: 64, tileHeight: 32, wallUnitPx: 32, wallHeightUnits: 8 };
 const BG_SCALE = 2; // hornear a 2x para nitidez hasta zoom 2
@@ -326,20 +328,42 @@ const clampNum = (v, lo, hi, fb) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fb;
 };
-const drawDecorSprite = (ctx, canvas, dx, dy, def) => {
-  if (def && def.glow === true) {
-    const spread = clampNum(def.glowSpread, 0.5, 2.5, GLOW_DEFAULTS.spread);
-    const alpha = clampNum(def.glowIntensity, 0, 1, GLOW_DEFAULTS.intensity);
-    const soft = clampNum(def.glowSoft, 0, 1, GLOW_DEFAULTS.soft);
-    const lift = clampNum(def.glowLift, -1, 1, GLOW_DEFAULTS.lift);
-    const s = getGlowSprite(def.glowColor, soft);
-    const r = Math.max(canvas.width, canvas.height) * spread;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(s, dx + canvas.width / 2 - r, dy + canvas.height / 2 - lift * (canvas.height / 2) - r, r * 2, r * 2);
-    ctx.restore();
+/** Rectángulo en mundo donde se dibuja el sprite de la colocación (FUENTE UNICA:
+ *  el horneado y el pick de interacción usan ESTA función). null si un muro no
+ *  está sobre un muro (no se dibuja). `sprite`: canvas horneado (sus dims mandan). */
+export function decorSpriteRect(def, sprite, d) {
+  if (!def || !sprite || !d) return null;
+  const layer = d.layer || def.layer || 'above_floor';
+  const w = sprite.width, h = sprite.height;
+  if (layer === 'wall') {
+    let o = null;
+    if (d.y === 0) o = isoCorner(d.x, 0);
+    else if (d.x === 0) o = isoCorner(0, d.y);
+    if (!o) return null;
+    return { x: o.x - w / 2, y: o.y - WALL_H + 4, w, h };
   }
+  const c = footprintCentroid(def, d);
+  const o = tileCenter(c.cx, c.cy);
+  if (layer === 'ceiling') return { x: o.x - w / 2, y: o.y - 46 - h, w, h };
+  return { x: o.x - w / 2, y: o.y + TILE_H * 0.42 - h, w, h };
+}
+// halo de brillo (0.10.0: función propia — se hornea en bg aunque el sprite vaya en vivo)
+const drawDecorHalo = (ctx, canvas, dx, dy, def) => {
+  if (!def || def.glow !== true) return;
+  const spread = clampNum(def.glowSpread, 0.5, 2.5, GLOW_DEFAULTS.spread);
+  const alpha = clampNum(def.glowIntensity, 0, 1, GLOW_DEFAULTS.intensity);
+  const soft = clampNum(def.glowSoft, 0, 1, GLOW_DEFAULTS.soft);
+  const lift = clampNum(def.glowLift, -1, 1, GLOW_DEFAULTS.lift);
+  const s = getGlowSprite(def.glowColor, soft);
+  const r = Math.max(canvas.width, canvas.height) * spread;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(s, dx + canvas.width / 2 - r, dy + canvas.height / 2 - lift * (canvas.height / 2) - r, r * 2, r * 2);
+  ctx.restore();
+};
+const drawDecorSprite = (ctx, canvas, dx, dy, def) => {
+  drawDecorHalo(ctx, canvas, dx, dy, def);
   ctx.drawImage(canvas, dx, dy);
 };
 
@@ -378,8 +402,18 @@ export function buildWorld(roomId, cfg, layout) {
   const tileMap = buildTiles(layout, { cols, rows });
   const getTile = (x, y) => tileMap.get(x + ',' + y) || null;
   const tileSprite = (x, y) => (getTile(x, y) || {}).spriteId || tileDefault(theme);
+  // 0.10.0: la decoración que bloquea (misma regla que el servidor) tapa su huella entera
+  const decorBlocked = new Set();
+  for (const d of layout.decoration || []) {
+    const dd = d && d.spriteId ? objectPool.getDef(d.spriteId) : null;
+    if (!blocksCell(dd, d)) continue;
+    for (const c of footprintCells(dd, d)) {
+      if (c.x >= 0 && c.y >= 0 && c.x < cols && c.y < rows) decorBlocked.add(c.y * cols + c.x);
+    }
+  }
   const isWalkable = (x, y) => {
     if (x < 0 || y < 0 || x >= cols || y >= rows) return false;
+    if (decorBlocked.has(y * cols + x)) return false;
     const t = getTile(x, y);
     return !t || t.walkable !== false;
   };
@@ -393,15 +427,12 @@ export function buildWorld(roomId, cfg, layout) {
   ctx.translate(-bounds.minX, -bounds.minY);
   ctx.imageSmoothingEnabled = true;
 
-  // capa frontal (0.9.10): mismo tamaño/transform que bg; recibe solo la decoración
-  // con drawInFront y se dibuja sobre brillos/LED/strobes (ver frame() en game.js).
-  const fg = document.createElement('canvas');
-  fg.width = bg.width;
-  fg.height = bg.height;
-  const fctx = fg.getContext('2d');
-  fctx.scale(BG_SCALE, BG_SCALE);
-  fctx.translate(-bounds.minX, -bounds.minY);
-  fctx.imageSmoothingEnabled = true;
+  // viñeta (una sola definición: bg la aplica fullscreen y cada sprite vivo la aplica
+  // trasladada a su posición, con la misma matemática)
+  const vigCx = (bounds.minX + bounds.maxX) / 2, vigCy = (bounds.minY + bounds.maxY) / 2;
+  const vigR0 = bounds.h * 0.42, vigR1 = bounds.h * 0.78;
+  const ambientStrength = theme.ambientStrength ?? 0.35;
+  const ambientTint = theme.ambientTint || '#2d1f4e';
 
   // cielo/fondo: transparente (el CSS da el fondo); paredes detrás del piso
   if (roomId === 'venue') drawWallsVenue(ctx, theme, cols, rows);
@@ -418,87 +449,84 @@ export function buildWorld(roomId, cfg, layout) {
     }
   }
 
-  // tinte ambiental para la capa frontal (0.9.10): bg lo recibe como rectángulo
-  // fullscreen porque es la capa de abajo (tiñe todo a propósito); en fg el mismo
-  // truco dejaría un velo sobre los efectos, así que se tiñe una copia por objeto
-  // recortada a su alfa (destination-in). La viñeta no aplica a fg (luz directa).
-  const fgTintCache = new Map();
-  const fgSpriteFor = (def, canvas) => {
-    const s = theme.ambientStrength ?? 0.35;
-    if (!(s > 0)) return canvas;
-    let c = fgTintCache.get(def.id);
-    if (!c) {
-      c = document.createElement('canvas');
-      c.width = canvas.width; c.height = canvas.height;
-      const g = c.getContext('2d');
-      g.drawImage(canvas, 0, 0);
+  // sprite vivo (0.10.0): copia a BG_SCALE con el MISMO tinte ambiental y la MISMA
+  // viñeta que recibe bg (trasladada a su posición), alfa preservada. Se hornea una
+  // sola vez por colocación (no por frame); la viñeta depende de la posición, así que
+  // no se comparte entre colocaciones.
+  const liveSpriteFor = (canvas, r) => {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(canvas.width * BG_SCALE));
+    c.height = Math.max(1, Math.round(canvas.height * BG_SCALE));
+    const g = c.getContext('2d');
+    g.scale(BG_SCALE, BG_SCALE);
+    g.imageSmoothingEnabled = true; // como el horneado en bg
+    g.drawImage(canvas, 0, 0);
+    if (ambientStrength > 0) {
       g.save();
       g.globalCompositeOperation = 'multiply';
-      g.globalAlpha = s;
-      g.fillStyle = theme.ambientTint || '#2d1f4e';
-      g.fillRect(0, 0, c.width, c.height);
+      g.globalAlpha = ambientStrength;
+      g.fillStyle = ambientTint;
+      g.fillRect(0, 0, canvas.width, canvas.height);
       g.restore();
-      g.save();
-      g.globalCompositeOperation = 'destination-in';
-      g.drawImage(canvas, 0, 0);
-      g.restore();
-      fgTintCache.set(def.id, c);
     }
+    const v = g.createRadialGradient(vigCx - r.x, vigCy - r.y, vigR0, vigCx - r.x, vigCy - r.y, vigR1);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, 'rgba(0,0,0,0.42)');
+    g.fillStyle = v;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.save(); // sin velo: recorta a la alfa original
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(canvas, 0, 0);
+    g.restore();
     return c;
   };
 
   // decoración del pool: orden primario por z del objeto (0.9.10; mayor = encima),
-  // desempate por profundidad iso (x+y). Los objetos con drawInFront se hornean
-  // en la capa frontal fg (sobre brillos/LED/strobes); el resto en bg.
+  // desempate por profundidad iso (x+y). Los floor se hornean en bg; los sorted y
+  // front van en vivo (world.depthDecor) con solo su halo horneado en bg.
   const decor = (layout.decoration || []).filter(d => d && Number.isFinite(d.x) && Number.isFinite(d.y));
   const zOf = d => {
     const z = Number(objectPool.getDef(d.spriteId)?.z ?? 0);
     return Number.isInteger(z) ? z : 0;
   };
   const sorted = [...decor].sort((a, b) => (zOf(a) - zOf(b)) || ((a.x + a.y) - (b.x + b.y)));
+  const depthDecor = [];
   for (const d of sorted) {
     if (d.x < 0 || d.y < 0 || d.x >= cols || d.y >= rows) continue; // fuera de la grilla: ignorar
     const def = objectPool.getDef(d.spriteId);
     const canvas = objectPool.getCanvas(d.spriteId);
     if (!def || !canvas) continue;
-    const front = def.drawInFront === true;
-    const target = front ? fctx : ctx;
-    const sprite = front ? fgSpriteFor(def, canvas) : canvas;
-    const layer = d.layer || def.layer || 'above_floor';
-    if (layer === 'wall') {
-      // anclaje a muro norte (y == 0) o oeste (x == 0)
-      if (d.y === 0) {
-        const o = isoCorner(d.x, 0);
-        drawDecorSprite(target, sprite, o.x - sprite.width / 2, o.y - WALL_H + 4, def);
-      } else if (d.x === 0) {
-        const o = isoCorner(0, d.y);
-        drawDecorSprite(target, sprite, o.x - sprite.width / 2, o.y - WALL_H + 4, def);
-      }
-    } else if (layer === 'ceiling') {
-      const o = tileCenter(d.x, d.y);
-      drawDecorSprite(target, sprite, o.x - sprite.width / 2, o.y - 46 - sprite.height, def);
-    } else {
-      const o = tileCenter(d.x, d.y);
-      drawDecorSprite(target, sprite, o.x - sprite.width / 2, o.y + TILE_H * 0.42 - sprite.height, def);
+    const r = decorSpriteRect(def, canvas, d); // misma posición que usa el pick
+    if (!r) continue;
+    if (resolveDepth(def, d) === 'floor') {
+      drawDecorSprite(ctx, canvas, r.x, r.y, def);
+      continue;
     }
+    drawDecorHalo(ctx, canvas, r.x, r.y, def); // el halo vive en bg; el sprite va en vivo
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const cl of footprintCells(def, d)) {
+      if (cl.x < x0) x0 = cl.x; if (cl.x > x1) x1 = cl.x;
+      if (cl.y < y0) y0 = cl.y; if (cl.y > y1) y1 = cl.y;
+    }
+    depthDecor.push({
+      spriteId: d.spriteId, ax: Math.floor(d.x), ay: Math.floor(d.y),
+      mode: resolveDepth(def, d), x: r.x, y: r.y, w: r.w, h: r.h,
+      canvas: liveSpriteFor(canvas, r), x0, x1, y0, y1,
+    });
   }
 
   // tinte ambiental (noche)
-  const strength = theme.ambientStrength ?? 0.35;
-  if (strength > 0) {
+  if (ambientStrength > 0) {
     ctx.save();
-    ctx.globalAlpha = strength;
+    ctx.globalAlpha = ambientStrength;
     ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = theme.ambientTint || '#2d1f4e';
+    ctx.fillStyle = ambientTint;
     ctx.fillRect(bounds.minX, bounds.minY, bounds.w, bounds.h);
     ctx.restore();
   }
 
   // viñeta horneada
-  const vignette = ctx.createRadialGradient(
-    (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, bounds.h * 0.42,
-    (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2, bounds.h * 0.78,
-  );
+  const vignette = ctx.createRadialGradient(vigCx, vigCy, vigR0, vigCx, vigCy, vigR1);
   vignette.addColorStop(0, 'rgba(0,0,0,0)');
   vignette.addColorStop(1, 'rgba(0,0,0,0.42)');
   ctx.fillStyle = vignette;
@@ -510,7 +538,7 @@ export function buildWorld(roomId, cfg, layout) {
 
   // prop interactivo «micrófono» (etapa 8/9): lo define la sala (decor mic_stand), no está hardcodeado
   const micDecor = (layout.decoration || []).find(d => d && d.spriteId === 'mic_stand');
-  const micStandTile = micDecor ? { x: micDecor.x | 0, y: micDecor.y | 0 } : null;
+  const micStandTile = micDecor ? { x: micDecor.x | 0, y: micDecor.y | 0, cells: footprintCells(objectPool.getDef('mic_stand'), micDecor), spriteId: 'mic_stand', layer: micDecor.layer } : null;
 
   // interactivos etapa 11: «La Pared» (interaction 'wall', muro norte) y «Arcade» (interaction 'arcade')
   // etapa 13: puede haber VARIAS máquinas arcade (cada una con su juego vía def.url)
@@ -543,24 +571,26 @@ export function buildWorld(roomId, cfg, layout) {
   };
   const wallLed = wallDecor ? normalizeLed(objectPool.getDef(wallDecor.spriteId)?.led) : null;
   const arcadeList = interactiveDecor('arcade');
-  const arcadeDecors = arcadeList.map(d => ({ x: d.x | 0, y: d.y | 0, url: arcadeUrlOf(d), spriteId: d.spriteId }));
+  const arcadeDecors = arcadeList.map(d => ({ x: d.x | 0, y: d.y | 0, url: arcadeUrlOf(d), spriteId: d.spriteId, layer: d.layer, cells: footprintCells(objectPool.getDef(d.spriteId), d) }));
   const arcadeDecor = arcadeList[0] || null;
   // etapa 15: «Boletería» — prop de la calle con interaction 'booth' (canje de la entrada)
   const boothDecor = interactiveDecor('booth')[0] || null;
-  const wallTile = wallDecor ? { x: wallDecor.x | 0, y: wallDecor.y | 0 } : null;
+  const wallTile = wallDecor ? { x: wallDecor.x | 0, y: wallDecor.y | 0, cells: footprintCells(objectPool.getDef(wallDecor.spriteId), wallDecor) } : null;
   const arcadeTile = arcadeDecor ? { x: arcadeDecor.x | 0, y: arcadeDecor.y | 0 } : null;
   const arcadeUrl = arcadeDecor ? arcadeUrlOf(arcadeDecor) : '/games/arcade-demo.html';
-  const boothTile = boothDecor ? { x: boothDecor.x | 0, y: boothDecor.y | 0 } : null;
+  const boothTile = boothDecor ? { x: boothDecor.x | 0, y: boothDecor.y | 0, cells: footprintCells(objectPool.getDef(boothDecor.spriteId), boothDecor), spriteId: boothDecor.spriteId, layer: boothDecor.layer } : null;
 
-  // asientos (sillones): decor cuyo objeto del pool tiene seat === true
-  const seatDir = v => (['n', 's', 'e', 'w'].includes(String(v || '').toLowerCase()) ? String(v).toLowerCase() : 's');
-  const seats = (layout.decoration || [])
-    .filter(d => d && Number.isFinite(d.x) && Number.isFinite(d.y) && d.spriteId)
-    .filter(d => {
-      const def = objectPool.getDef(d.spriteId);
-      return !!(def && def.seat === true);
-    })
-    .map(d => ({ x: d.x | 0, y: d.y | 0, dir: seatDir(d.dir) }));
+  // asientos (sillones): decor cuyo objeto del pool tiene seat === true.
+  // seats = unidades (una por cada 2 celdas del lado largo); seatDecors = colocaciones para el pick.
+  const seats = [];
+  const seatDecors = [];
+  for (const d of layout.decoration || []) {
+    if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.y) || !d.spriteId) continue;
+    const def = objectPool.getDef(d.spriteId);
+    if (!def || def.seat !== true) continue;
+    seatDecors.push({ x: d.x | 0, y: d.y | 0, cells: footprintCells(def, d), spriteId: d.spriteId, layer: d.layer, seat: true });
+    for (const u of seatUnits(def, d)) seats.push({ ...u, unit: u.index, ax: Math.floor(d.x), ay: Math.floor(d.y), spriteId: d.spriteId });
+  }
 
   return {
     id: roomId,
@@ -582,9 +612,10 @@ export function buildWorld(roomId, cfg, layout) {
     arcadeDecors,
     boothTile,
     seats,
+    seatDecors,
     getSpawn: () => ({ ...spawn }),
     bg,
-    fg,
+    depthDecor,
     bgScale: BG_SCALE,
   };
 }

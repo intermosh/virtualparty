@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parsePng } from './png.js';
+import { isValidFootprint } from '../../../client/src/core/footprint.js';
+import { isValidDepth } from '../../../client/src/core/depth.js';
 
 const FLOOR_SPRITES = new Set(['floor_asphalt', 'floor_neon', 'floor_checkers', 'floor_dark', 'floor_strobe']);
 const LAYERS = new Set(['above_floor', 'wall', 'ceiling']);
@@ -160,7 +162,58 @@ export function createRoomAssets({ storage, repoClientDir, uploadDir } = {}) {
     } catch (e) {
       console.error('[roomAssets] migración pared→oeste falló:', e.message);
     }
-    // (export público: juego de ejemplo DNAVE64 removido — sin migración de arcade)
+    // ── migración idempotente (etapa 13): máquina «DNAVE64» en el pool y en el venue ──
+    // Juego C64 completo servido desde client/games/dnave64.html; interacción 'arcade'.
+    // El pool gana el objeto; el venue gana UNA máquina (al lado del arcade original)
+    // sólo si no hay ninguna. Respeta ediciones del admin (no toca lo existente).
+    try {
+      const poolDoc3 = await storage.get('objects-pool.json').catch(() => null);
+      if (poolDoc3 && Array.isArray(poolDoc3.objects)) {
+        const repoPool = JSON.parse(fs.readFileSync(path.join(repoClientDir, 'assets', 'objects-pool.json'), 'utf8'));
+        const def = (repoPool.objects || []).find(o => o && o.id === 'arcade_dnave64');
+        if (def && !poolDoc3.objects.some(o => o && o.id === 'arcade_dnave64')) {
+          poolDoc3.objects = [...poolDoc3.objects, def];
+          await storage.set('objects-pool.json', poolDoc3);
+          seeded.push('objects-pool.json#arcade_dnave64');
+        }
+      }
+      const venueDoc4 = await storage.get('rooms/venue.json').catch(() => null);
+      if (venueDoc4 && Array.isArray(venueDoc4.decoration)) {
+        const decor = [...venueDoc4.decoration];
+        if (!decor.some(d => d && d.spriteId === 'arcade_dnave64')) {
+          const tiles = Array.isArray(venueDoc4.tiles) ? venueDoc4.tiles : [];
+          const occupied = new Set(decor.filter(d => d && Number.isFinite(d.x) && Number.isFinite(d.y)).map(d => `${d.x | 0},${d.y | 0}`));
+          const blocked = new Set(tiles.filter(t => t && t.walkable === false).map(t => `${t.x | 0},${t.y | 0}`));
+          const anchorM = decor.find(d => d && d.spriteId === 'arcade') || { x: 18, y: 16 };
+          const ax = Number(anchorM.x) | 0, ay = Number(anchorM.y) | 0;
+          let best = null;
+          for (let r = 1; r <= 8 && !best; r++) {
+            const cands = [];
+            for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+              if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; // anillo
+              cands.push({ x: ax + dx, y: ay + dy });
+            }
+            cands.sort((a, b) => (Math.abs(a.y - ay) - Math.abs(b.y - ay)) || (Math.abs(a.x - ax) - Math.abs(b.x - ax)) || (a.y - b.y) || (a.x - b.x));
+            for (const c of cands) {
+              if (c.x <= 0 || c.y <= 0) continue; // muros (oeste/norte) quedan libres
+              const key = `${c.x},${c.y}`;
+              if (occupied.has(key) || blocked.has(key)) continue;
+              best = c; break;
+            }
+          }
+          if (best) {
+            decor.push({ spriteId: 'arcade_dnave64', x: best.x, y: best.y });
+            venueDoc4.decoration = decor;
+            await storage.set('rooms/venue.json', venueDoc4);
+            seeded.push(`rooms/venue.json#arcade_dnave64@${best.x},${best.y}`);
+          } else {
+            seeded.push('rooms/venue.json#arcade_dnave64→(sin hueco; ubicalo desde el editor)');
+          }
+        }
+      }
+    } catch (e) {
+      console.error('[roomAssets] migración DNAVE64 falló:', e.message);
+    }
     return seeded;
   }
 
@@ -252,6 +305,10 @@ export function createRoomAssets({ storage, repoClientDir, uploadDir } = {}) {
         const dir = String(d.dir).toLowerCase();
         if (!['n', 's', 'e', 'w'].includes(dir)) { errors.push(`decoration[${i}].dir: «${dir}» no vale (n|s|e|w)`); return; }
         item.dir = dir;
+      }
+      if (d?.depth !== undefined) {
+        if (!isValidDepth(d.depth)) { errors.push(`decoration[${i}].depth: «${d.depth}» no vale (floor|sorted|front)`); return; }
+        item.depth = d.depth;
       }
       cleanDecor.push(item);
     });
@@ -374,9 +431,18 @@ export function createRoomAssets({ storage, repoClientDir, uploadDir } = {}) {
         if (!Number.isInteger(z) || z < -99 || z > 99) errors.push(`«${id}»: z entero -99..99`);
         else if (z !== 0) clean.z = z;
       }
-      // capa frontal (0.9.10): se hornea aparte y se dibuja SOBRE brillos/LED/strobes
-      // (pero debajo de los avatares). Ausente/false = capa normal.
+      // capa frontal (0.9.10, legado): equivale a depth front (0.10.0: vivo, sobre los avatares).
       if (o?.drawInFront === true) clean.drawInFront = true;
+      // profundidad (0.10.0): ausente = por regla. Misma forma que valida el cliente.
+      if (o?.depth !== undefined) {
+        if (!isValidDepth(o.depth)) errors.push(`«${id}»: depth debe ser floor|sorted|front`);
+        else clean.depth = o.depth;
+      }
+      // huella en celdas (0.10.0): ausente = 1×1. Misma forma que valida el cliente.
+      if (o?.footprint !== undefined) {
+        if (!isValidFootprint(o.footprint)) errors.push(`«${id}»: footprint debe ser {w,h} enteros 1..8`);
+        else clean.footprint = { w: o.footprint.w, h: o.footprint.h };
+      }
       // interactividad (interactivos de sala): 'wall' = pizarra de mensajes · 'arcade' = abre URL del juego
       let interactionKind = null;
       if (o?.interaction !== undefined) {

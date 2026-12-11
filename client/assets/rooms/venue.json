@@ -441,6 +441,11 @@
       "x": 17,
       "y": 19,
       "spriteId": "arcade"
+    },
+    {
+      "x": 20,
+      "y": 19,
+      "spriteId": "arcade_dnave64"
     }
   ],
   "spawns": [

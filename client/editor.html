@@ -268,6 +268,23 @@
                 <option value="wall">Pared (wall)</option>
                 <option value="ceiling">Techo (ceiling)</option>
               </select>
+              <label class="f" for="placedDepth">Profundidad</label>
+              <select id="placedDepth">
+                <option value="">La del pool (por defecto)</option>
+                <option value="floor">🟫 Piso — plano, horneado (alfombras)</option>
+                <option value="sorted">🧍 Ordenado — se mezcla con avatares</option>
+                <option value="front">🪟 Al frente — sobre todo</option>
+              </select>
+              <div id="placedDepthEff" style="color:var(--cyan);font-size:11px;margin-top:2px"></div>
+              <div id="placedDirRow">
+                <label class="f" for="placedDir">Mira hacia</label>
+                <select id="placedDir">
+                  <option value="s">Sur (abajo)</option>
+                  <option value="n">Norte (arriba)</option>
+                  <option value="e">Este (derecha)</option>
+                  <option value="w">Oeste (izquierda)</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -291,6 +308,8 @@
 'use strict';
 import { buildWorld } from './src/core/world.js';
 import { objectPool } from './src/core/pool.js';
+import { footprintCells, blocksCell } from './src/core/footprint.js';
+import { resolveDepth, compareRects } from './src/core/depth.js';
 import { isoCorner, TILE_W, TILE_H, WALL_H } from './src/core/camera.js';
 
 /* ════════════════════════════════════════════════════════════════
@@ -357,6 +376,11 @@ const ctx = canvas.getContext('2d');
 const holder = $('#canvasHolder');
 window.__editorDebug = {
   getState: () => state,
+  placeStatus: (id, x, y) => placeStatus(id, x, y), // 'ok'|'out'|'overlap' — e2e/diagnóstico
+  selectionCells: () => { // celdas de la huella del seleccionado — e2e/diagnóstico
+    const sel = state.selectedIdx != null ? state.layout.decoration?.[state.selectedIdx] : null;
+    return sel ? footprintCells(objectPool.getDef(sel.spriteId), sel) : [];
+  },
   cellClientPos: (x, y) => {
     const c = cellCenter(x, y);
     const rect = canvas.getBoundingClientRect();
@@ -487,10 +511,16 @@ function render() {
   const world = preview();
   ctx.setTransform(dpr * state.cam.zoom, 0, 0, dpr * state.cam.zoom, dpr * state.cam.x, dpr * state.cam.y);
 
-  // sala horneada (el mismo bg + fg que ve el juego)
+  // sala horneada (el mismo bg que ve el juego) + objetos vivos (0.10.1: fix —
+  // desde 0.10.0 los sorted/front ya no están en bg: viven en world.depthDecor.
+  // La capa fg murió en 0.10.0, no se dibuja más.)
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(world.bg, world.bounds.minX, world.bounds.minY, world.bounds.w, world.bounds.h);
-  if (world.fg) ctx.drawImage(world.fg, world.bounds.minX, world.bounds.minY, world.bounds.w, world.bounds.h);
+  const ddLive = (world.depthDecor || []).filter(d => d && d.canvas);
+  ddLive.filter(d => d.mode === 'sorted').sort(compareRects)
+    .forEach(d => ctx.drawImage(d.canvas, d.x, d.y, d.w, d.h));
+  ddLive.filter(d => d.mode === 'front')
+    .forEach(d => ctx.drawImage(d.canvas, d.x, d.y, d.w, d.h));
 
   // grilla
   ctx.lineWidth = 1 / state.cam.zoom;
@@ -581,15 +611,33 @@ function render() {
     ctx.stroke();
   }
 
-  // decor seleccionado: rombo + nombre
+  // vista previa de la huella al colocar: verde si entra, rojo si se sale o pisa bloqueo
+  if (state.tool === 'decor' && state.placingId && state.hoverCell && inGrid(state.hoverCell.x, state.hoverCell.y)) {
+    const st = placeStatus(state.placingId, state.hoverCell.x, state.hoverCell.y);
+    const ok = st === 'ok';
+    for (const c of footprintCells(objectPool.getDef(state.placingId), state.hoverCell)) {
+      if (!inGrid(c.x, c.y)) continue;
+      cellDiamondPath(ctx, c.x, c.y);
+      ctx.fillStyle = ok ? 'rgba(52,211,153,0.30)' : 'rgba(251,113,133,0.35)';
+      ctx.fill();
+      ctx.strokeStyle = ok ? '#34d399' : '#fb7185';
+      ctx.lineWidth = 2 / state.cam.zoom;
+      ctx.stroke();
+    }
+  }
+
+  // decor seleccionado: contorno de la huella + nombre
   const sel = state.selectedIdx != null ? state.layout.decoration?.[state.selectedIdx] : null;
   if (sel && inGrid(sel.x, sel.y)) {
-    cellDiamondPath(ctx, sel.x, sel.y);
-    ctx.fillStyle = 'rgba(244,114,182,0.25)';
-    ctx.fill();
-    ctx.strokeStyle = '#f472b6';
-    ctx.lineWidth = 2.5 / state.cam.zoom;
-    ctx.stroke();
+    for (const c of footprintCells(objectPool.getDef(sel.spriteId), sel)) {
+      if (!inGrid(c.x, c.y)) continue;
+      cellDiamondPath(ctx, c.x, c.y);
+      ctx.fillStyle = 'rgba(244,114,182,0.25)';
+      ctx.fill();
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2.5 / state.cam.zoom;
+      ctx.stroke();
+    }
     const def = objectPool.getDef(sel.spriteId);
     ctx.font = '700 11px system-ui';
     const label = (def && def.name) || sel.spriteId;
@@ -630,10 +678,30 @@ const eventCell = (e) => {
 };
 const placedAtCell = (x, y) => {
   const deco = state.layout.decoration || [];
-  for (let i = deco.length - 1; i >= 0; i--) {
-    if (deco[i].x === x && deco[i].y === y) return i;
+  for (let i = deco.length - 1; i >= 0; i--) { // último colocado gana
+    const d = deco[i];
+    if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.y)) continue;
+    if (footprintCells(objectPool.getDef(d.spriteId), d).some(c => c.x === x && c.y === y)) return i;
   }
   return -1;
+};
+// 0.10.0: ¿entra la huella del objeto id con ancla en (x,y)? 'ok' si entra;
+// 'out' si se sale de la grilla; 'overlap' si pisa la huella de otro que bloquea.
+const placeStatus = (id, x, y, ignoreIdx = -1) => {
+  const def = objectPool.getDef(id);
+  if (!def) return 'ok';
+  const w = preview();
+  const cells = footprintCells(def, { x, y });
+  if (!cells.length || cells.some(c => c.x < 0 || c.y < 0 || c.x >= w.cols || c.y >= w.rows)) return 'out';
+  const mine = new Set(cells.map(c => c.x + ',' + c.y));
+  const deco = state.layout.decoration || [];
+  for (let i = 0; i < deco.length; i++) {
+    if (i === ignoreIdx) continue;
+    const d = deco[i];
+    if (!blocksCell(objectPool.getDef(d?.spriteId), d)) continue;
+    if (footprintCells(objectPool.getDef(d.spriteId), d).some(c => mine.has(c.x + ',' + c.y))) return 'overlap';
+  }
+  return 'ok';
 };
 
 canvas.addEventListener('pointerdown', e => {
@@ -675,7 +743,8 @@ canvas.addEventListener('pointerdown', e => {
   const hit = placedAtCell(cell.x, cell.y);
   if (hit >= 0) {
     state.selectedIdx = hit;
-    drag = { kind: 'moveDecor', idx: hit, moved: false };
+    const grabbed = state.layout.decoration[hit];
+    drag = { kind: 'moveDecor', idx: hit, moved: false, dx: cell.x - grabbed.x, dy: cell.y - grabbed.y };
     syncPlacedPanel();
     render();
     return;
@@ -707,9 +776,12 @@ canvas.addEventListener('pointermove', e => {
   if (drag?.kind === 'erase' && state.hoverCell) { eraseAt(cell.x, cell.y, drag); return; }
   if (drag?.kind === 'moveDecor' && state.hoverCell) {
     const item = state.layout.decoration[drag.idx];
-    if (item && (item.x !== cell.x || item.y !== cell.y)) {
+    const w = preview(); // el conjunto se mueve rígido; el ancla queda en la grilla
+    const nx = Math.min(w.cols - 1, Math.max(0, cell.x - (drag.dx || 0)));
+    const ny = Math.min(w.rows - 1, Math.max(0, cell.y - (drag.dy || 0)));
+    if (item && (item.x !== nx || item.y !== ny)) {
       if (!drag.moved) { pushUndo(); drag.moved = true; }
-      item.x = cell.x; item.y = cell.y;
+      item.x = nx; item.y = ny;
       markDirty();
     }
     return;
@@ -793,9 +865,13 @@ function syncPlacedPanel() {
   panel.hidden = false;
   const def = objectPool.getDef(sel.spriteId);
   $('#placedName').textContent = def ? `${def.name || def.id} · ${def.id}` : sel.spriteId;
-  const blocks = def ? (def.layer || 'above_floor') === 'above_floor' && def.walkable === false : true;
-  $('#placedWalkable').textContent = blocks ? '⛔ Bloquea el paso (del pool)' : '✅ Se puede pisar (del pool)';
+  const blocks = blocksCell(def, sel);
+  $('#placedWalkable').textContent = blocks ? '⛔ Bloquea el paso (huella)' : '✅ Se puede pisar';
   $('#placedLayer').value = sel.layer || '';
+  $('#placedDepth').value = sel.depth || '';
+  $('#placedDepthEff').textContent = '→ efectivo: ' + resolveDepth(def, sel);
+  $('#placedDirRow').hidden = !(def && def.seat === true);
+  $('#placedDir').value = sel.dir || 's';
 }
 $('#placedLayer').addEventListener('change', e => {
   const sel = state.selectedIdx != null ? state.layout.decoration?.[state.selectedIdx] : null;
@@ -803,6 +879,23 @@ $('#placedLayer').addEventListener('change', e => {
   pushUndo();
   const v = e.target.value;
   if (v) sel.layer = v; else delete sel.layer;
+  markDirty();
+});
+$('#placedDepth').addEventListener('change', e => {
+  const sel = state.selectedIdx != null ? state.layout.decoration?.[state.selectedIdx] : null;
+  if (!sel) return;
+  pushUndo();
+  const v = e.target.value;
+  if (v) sel.depth = v; else delete sel.depth;
+  $('#placedDepthEff').textContent = '→ efectivo: ' + resolveDepth(objectPool.getDef(sel.spriteId), sel);
+  markDirty();
+});
+$('#placedDir').addEventListener('change', e => {
+  const sel = state.selectedIdx != null ? state.layout.decoration?.[state.selectedIdx] : null;
+  if (!sel) return;
+  pushUndo();
+  const v = e.target.value;
+  if (v && v !== 's') sel.dir = v; else delete sel.dir; // 's' = default, no se persiste
   markDirty();
 });
 $('#placedDeleteBtn').addEventListener('click', () => {

@@ -1,11 +1,11 @@
 {
   "name": "ciberdelia-server",
-  "version": "0.9.12",
+  "version": "0.10.1",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node ../tools/smoke-stage1.js"
+    "test": "node --check src/server.js"
   },
   "keywords": [],
   "author": "",

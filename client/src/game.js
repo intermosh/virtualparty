@@ -4,7 +4,10 @@
    tocarla abre el canje de código; si sale bien, la app carga el salón. */
 'use strict';
 
-import { loadRoom } from './core/world.js';
+import { loadRoom, decorSpriteRect } from './core/world.js';
+import { objectPool } from './core/pool.js';
+import { distToFootprint } from './core/footprint.js';
+import { compareDepth, compareRects } from './core/depth.js';
 import { createIsoCamera, isoCorner, tileCenter, TILE_W, TILE_H, WALL_H } from './core/camera.js';
 import { loadCharacters, bakeSprite, invalidateCharactersCache } from './core/sprites.js';
 import { prefs } from './core/prefs.js';
@@ -67,8 +70,31 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     : spawnTile();
   const selfPos = { x: startTile.x, y: startTile.y }; // flotante (tiles)
   let selfPath = null; // { origin, tiles, pathStart, tileMs }
+  let selfSeat = null; // {x,y,dir,cx,cy,...} — la posición lógica (selfPos) sigue entera al sentarse
+  // centro visual de un asiento (puede ser .5): dónde se DIBUJA el avatar sentado
+  const seatVisual = seat => ({
+    x: Number.isFinite(seat?.cx) ? seat.cx : seat.x,
+    y: Number.isFinite(seat?.cy) ? seat.cy : seat.y,
+  });
+  // normaliza seat del servidor (una sola versión para self, remotos y room.state)
+  const cleanSeat = s => (s && Number.isFinite(s.x) && Number.isFinite(s.y)
+    ? {
+        x: s.x | 0, y: s.y | 0,
+        dir: ['n', 's', 'e', 'w'].includes(String(s.dir)) ? s.dir : 's',
+        cx: Number.isFinite(s.cx) ? s.cx : (s.x | 0),
+        cy: Number.isFinite(s.cy) ? s.cy : (s.y | 0),
+        ax: Number.isFinite(s.ax) ? s.ax : (s.x | 0),
+        ay: Number.isFinite(s.ay) ? s.ay : (s.y | 0),
+        unit: Number.isInteger(s.unit) ? s.unit : 0,
+      }
+    : null);
   // posición propia en px (pies), recalculada por frame
   const selfFeet = () => {
+    if (selfSeat && (!selfPath || !selfPath.tiles || !selfPath.tiles.length)) {
+      const v = seatVisual(selfSeat); // sentado: pies en el centro visual de la unidad
+      const iso = tileCenter(v.x, v.y);
+      return { x: iso.x, y: iso.y + TILE_H * 0.42, tx: v.x, ty: v.y };
+    }
     const p = interpPath(selfPath, clock()) ?? selfPos;
     const iso = tileCenter(p.x, p.y);
     return { x: iso.x, y: iso.y + TILE_H * 0.42, tx: p.x, ty: p.y };
@@ -148,12 +174,30 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
   };
   /** MIC stand (etapa 8/9): el venue lo define con decor mic_stand; el editor manda y aplica en vivo. */
   const micStandTileOf = () => (world.micStandTile ? { ...world.micStandTile } : null);
+  // punto en pantalla que cae sobre un píxel opaco del sprite (misma fuente que el
+  // pick: decorSpriteRect + máscara alfa). Los helpers viejos apuntaban medio tile
+  // más abajo y caían en píxeles transparentes — con el pick preciso eso ya no abre.
+  const spriteHitPt = c => {
+    if (!c || !c.spriteId) return null;
+    const canvas = objectPool.getCanvas(c.spriteId);
+    const def = objectPool.getDef(c.spriteId);
+    if (!canvas || !def) return null;
+    const r = decorSpriteRect(def, canvas, { x: c.x, y: c.y, layer: c.layer });
+    if (!r) return null;
+    const cx = r.w >> 1, cy = r.h >> 1;
+    const ok = (ix, iy) => ix >= 0 && iy >= 0 && ix < r.w && iy < r.h && alphaAt(canvas, ix, iy);
+    if (ok(cx, cy)) return camera.worldToScreen(r.x + cx + 0.5, r.y + cy + 0.5);
+    for (let rad = 1; rad < Math.max(r.w, r.h); rad++) // espiral desde el centro
+      for (let dx = -rad; dx <= rad; dx++)
+        for (const dy of [-rad, rad]) {
+          if (ok(cx + dx, cy + dy)) return camera.worldToScreen(r.x + cx + dx + 0.5, r.y + cy + dy + 0.5);
+          if (ok(cx + dy, cy + dx)) return camera.worldToScreen(r.x + cx + dy + 0.5, r.y + cy + dx + 0.5);
+        }
+    return camera.worldToScreen(r.x + cx + 0.5, r.y + cy + 0.5); // sin píxeles: el centro igual
+  };
   const micStandScreen = () => {
     const micStand = micStandTileOf();
-    if (!micStand) return null;
-    const iso = tileCenter(micStand.x + 0.5, micStand.y + 0.5);
-    const s = camera.worldToScreen(iso.x, iso.y + TILE_H * 0.42 - 46);
-    return s;
+    return micStand ? spriteHitPt(micStand) : null;
   };
   /** Interactivo «La Pared» (etapa 11): decor con interaction 'wall'.
    *  Etapa 12: el LED público vive en el muro OESTE (x=0) — el muro norte quedó para el TV 3×. */
@@ -165,16 +209,17 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
   const boothTileOf = () => (world.boothTile ? { ...world.boothTile } : null);
   const arcadeDecorsOf = () => (Array.isArray(world.arcadeDecors) ? world.arcadeDecors.map(d => ({ ...d }))
     : (world.arcadeTile ? [{ ...world.arcadeTile, url: world.arcadeUrl || '/games/arcade-demo.html' }] : []));
-  const arcadeScreenOf = a => {
-    const iso = tileCenter(a.x + 0.5, a.y + 0.5);
-    return camera.worldToScreen(iso.x, iso.y + TILE_H * 0.42 - 44);
-  };
+  const arcadeScreenOf = a => spriteHitPt(a);
   const arcadeScreen = () => {
     const a = arcadeTileOf();
     return a ? arcadeScreenOf(a) : null;
   };
-  // sillas (0.9.10): mismo patrón que arcadeScreenOf (las sillas son más bajas: -45)
+  // sillas (0.10.0): punto sobre el sprite del sofá cuya unidad lógica es (x,y); legado si no se halla
   const seatScreenOf = s => {
+    const u = (world.seats || []).find(u => (u.x | 0) === (s.x | 0) && (u.y | 0) === (s.y | 0));
+    const dec = u && (world.seatDecors || []).find(d => d.x === u.ax && d.y === u.ay);
+    const pt = dec ? spriteHitPt({ ...dec, layer: dec.layer }) : null;
+    if (pt) return pt;
     const iso = tileCenter(s.x + 0.5, s.y + 0.5);
     return camera.worldToScreen(iso.x, iso.y + TILE_H * 0.42 - 45);
   };
@@ -330,7 +375,6 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
   // ── presencia: miembros remotos ──
   /** userId -> { name, avatar, role, tile:{x,y}, path|null, seat|null } */
   const remotes = new Map();
-  let selfSeat = null;
   const normalizeMv = o => {
     if (!o || !o.origin) return null;
     const origin = { x: Number(o.origin.x) || 0, y: Number(o.origin.y) || 0 };
@@ -344,11 +388,12 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     badge: m.badge || null,
     tile: m.tile ? { x: Number(m.tile.x) || 0, y: Number(m.tile.y) || 0 } : { x: 0, y: 0 },
     path: m.path ? normalizeMv(m.path) : null,
-    seat: m.seat && Number.isFinite(m.seat.x) && Number.isFinite(m.seat.y)
-      ? { x: Number(m.seat.x) | 0, y: Number(m.seat.y) | 0, dir: ['n', 's', 'e', 'w'].includes(String(m.seat.dir)) ? m.seat.dir : 's' }
-      : null,
+    seat: cleanSeat(m.seat),
   });
-  const remotePos = (r, t) => interpPath(r.path, t) ?? r.tile;
+  const remotePos = (r, t) => {
+    if (r.seat && (!r.path || !r.path.tiles || !r.path.tiles.length)) return { ...seatVisual(r.seat) };
+    return interpPath(r.path, t) ?? r.tile;
+  };
   const phaseOf = id => {
     let h = 0;
     for (let i = 0; i < String(id).length; i++) h = (h * 31 + String(id).charCodeAt(i)) | 0;
@@ -562,11 +607,12 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
   canvas.addEventListener('gestureend', onGesture, { passive: false });
 
   /** Devuelve el remoto más cercano a (x, y) en px CSS del canvas, o null. */
-  function avatarAtScreen(x, y) {
+  function avatarAtScreen(x, y, opts = null) {
     const zoom = camera.getState().zoom || 2;
     const hitR = 26 + 22 * (zoom / 2);
     let best = null;
     for (const [userId, r] of remotes) {
+      if (opts && opts.skipSeated && r.seat) continue; // sentado + tap al sofá: el sofá gana
       const ppos = remotePos(r, clock());
       if (ppos.x < -1 || ppos.y < -1) continue;
       const iso = tileCenter(ppos.x, ppos.y);
@@ -588,14 +634,86 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     const f = selfFeet();
     return { x: Math.round(f.tx), y: Math.round(f.ty) };
   };
-  const nearTo = (tx, ty, r = interactRadius()) => {
-    const s = selfTileLive();
-    return Math.max(Math.abs(tx - s.x), Math.abs(ty - s.y)) <= r;
-  };
+  const nearTo = (cells, r = interactRadius()) => distToFootprint(selfTileLive(), cells) <= r;
   const notice = msg => { try { if (typeof onNotice === 'function') onNotice(msg); } catch { /* UI opcional */ } };
 
+  // ── pick unificado de interactivos (0.10.0): acierta si el tile bajo el cursor
+  // está en la huella, o si el píxel bajo el cursor es opaco en el sprite
+  // (probando de adelante hacia atrás). Reemplaza los círculos hechos a mano.
+  const alphaMaskCache = new WeakMap(); // canvas -> {w,h,data|null}
+  const alphaAt = (canvas, ix, iy) => {
+    let m = alphaMaskCache.get(canvas);
+    if (!m || m.w !== canvas.width || m.h !== canvas.height) {
+      m = { w: canvas.width, h: canvas.height, data: null };
+      try {
+        const img = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, m.w, m.h).data;
+        const data = new Uint8Array(m.w * m.h);
+        for (let i = 0; i < data.length; i++) data[i] = img[i * 4 + 3] > 0 ? 1 : 0;
+        m.data = data;
+      } catch { m.data = null; }
+      alphaMaskCache.set(canvas, m);
+    }
+    if (!m.data) return true; // ilegible: el rect cuenta como opaco (fallback generoso)
+    return m.data[iy * m.w + ix] === 1;
+  };
+  const pixelOpaque = (c, wpt) => {
+    if (!c.spriteId) return false;
+    const canvas = objectPool.getCanvas(c.spriteId);
+    const def = objectPool.getDef(c.spriteId);
+    if (!canvas || !def) return false;
+    const r = decorSpriteRect(def, canvas, { x: c.x, y: c.y, layer: c.layer });
+    if (!r) return false;
+    const ix = Math.floor(wpt.x - r.x), iy = Math.floor(wpt.y - r.y);
+    if (ix < 0 || iy < 0 || ix >= r.w || iy >= r.h) return false;
+    return alphaAt(canvas, ix, iy);
+  };
+  // «más cerca de la cámara» = mayor x+y (etapa 5 lo generaliza a avatares)
+  const pickKey = c => {
+    let m = -Infinity;
+    for (const cl of c.cells || []) m = Math.max(m, cl.x + cl.y);
+    return m;
+  };
+  function pickDecorAt(p, kinds = ['booth', 'mic', 'arcade', 'seat']) {
+    const cands = [];
+    if (isStreet) {
+      if (kinds.includes('booth') && world.boothTile) cands.push({ kind: 'booth', ...world.boothTile });
+    } else {
+      if (kinds.includes('mic') && world.micStandTile) cands.push({ kind: 'mic', ...world.micStandTile });
+      if (kinds.includes('arcade')) for (const a of world.arcadeDecors || []) cands.push({ kind: 'arcade', ...a });
+      if (kinds.includes('seat')) for (const s of world.seatDecors || []) cands.push({ kind: 'seat', ...s });
+    }
+    const live = cands.filter(c => c.cells && c.cells.length);
+    if (!live.length) return null;
+    const w = camera.screenToWorld(p.x, p.y);
+    const fx = (w.x / (TILE_W / 2) + w.y / (TILE_H / 2)) / 2;
+    const fy = (w.y / (TILE_H / 2) - w.x / (TILE_W / 2)) / 2;
+    const tx = Math.floor(fx), ty = Math.floor(fy);
+    const ordered = live.map((c, i) => ({ c, i }))
+      .sort((a, b) => (pickKey(b.c) - pickKey(a.c)) || (a.i - b.i)).map(o => o.c);
+    const tileHits = ordered.filter(c => c.cells.some(cl => cl.x === tx && cl.y === ty));
+    const withTile = h => (h ? { ...h, tx, ty } : null); // la celda tocada viaja en el hit (seat.sit la envía)
+    if (tileHits.length === 1) return withTile(tileHits[0]);
+    if (tileHits.length > 1) {
+      for (const c of tileHits) if (pixelOpaque(c, w)) return withTile(c);
+      return withTile(tileHits[0]); // empate total: el de adelante
+    }
+    for (const c of ordered) if (pixelOpaque(c, w)) return withTile(c);
+    return null;
+  }
+  const closestCellTo = (cells, from) => {
+    let best = null, bestD = Infinity;
+    for (const c of cells || []) {
+      const d = Math.max(Math.abs(c.x - from.x), Math.abs(c.y - from.y));
+      if (d < bestD) { best = c; bestD = d; }
+    }
+    return best;
+  };
+
   function handleTap(p) {
-    const tapped = avatarAtScreen(p.x, p.y);
+    // 0.10.0: si el tap pega en un sofá, los sentados no lo bloquean (tocar la mitad
+    // ocupada sienta en la libre; a un sentado se lo toca en la cabeza, fuera del sofá)
+    const seatFirst = isStreet ? null : pickDecorAt(p, ['seat']);
+    const tapped = avatarAtScreen(p.x, p.y, seatFirst ? { skipSeated: true } : null);
     if (tapped) {
       // tap sobre un avatar: app decide (moderación si sos mod; toast si no)
       if (typeof onAvatarTap === 'function') onAvatarTap({ ...tapped, x: p.x, y: p.y });
@@ -605,78 +723,61 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     const fx = (w.x / (TILE_W / 2) + w.y / (TILE_H / 2)) / 2;
     const fy = (w.y / (TILE_H / 2) - w.x / (TILE_W / 2)) / 2;
     const tx = Math.floor(fx), ty = Math.floor(fy);
-    // boletería: tocarla abre el canje (hit-test en pantalla sobre su tile)
+    // boletería: tocar su huella o su sprite abre el canje
     if (isStreet) {
-      if (boothTile) {
-        const isoB = tileCenter(boothTile.x + 0.5, boothTile.y + 0.5);
-        const s = camera.worldToScreen(isoB.x, isoB.y + TILE_H * 0.45 - 30);
-        const hitR = Math.max(70, 110 * (camera.getState().zoom / 2));
-        if (Math.hypot(p.x - s.x, p.y - s.y) < hitR) {
-          // 0.9.5: exceptuada de proximidad — el canje abre estés donde estés
-          addMarker(boothTile.x, boothTile.y);
-          if (typeof onOpenRedeem === 'function') onOpenRedeem();
-          return;
-        }
+      const hit = pickDecorAt(p, ['booth']);
+      if (hit) {
+        // 0.9.5: exceptuada de proximidad — el canje abre estés donde estés
+        const m = closestCellTo(hit.cells, selfTileLive()) || hit;
+        addMarker(m.x, m.y);
+        if (typeof onOpenRedeem === 'function') onOpenRedeem();
+        return;
       }
     } else {
-      // micrófono del staff (venue)
-      if (micStandTileOf()) {
-        const micStand = micStandTileOf();
-        const s = micStandScreen();
-        const hitR = Math.max(52, 78 * (camera.getState().zoom / 2));
-        if (s && Math.hypot(p.x - s.x, p.y - s.y) < hitR) {
-          if (!nearTo(micStand.x, micStand.y)) { notice('Acercate al micrófono para usarlo 🎙️'); return; }
-          addMarker(micStand.x, micStand.y);
-          if (typeof onOpenMic === 'function') onOpenMic();
+      // sillones (0.10.0): pick unificado; tocar el sofá camina y sienta, sin cercanía ni botón.
+      const seatHit = seatFirst; // calculado arriba (cede avatares sentados)
+      // micrófono del staff (venue) + arcades: pick unificado (huella o píxel opaco)
+      const hit = pickDecorAt(p, ['mic', 'arcade']);
+      if (hit && hit.kind === 'mic') {
+        if (!nearTo(hit.cells)) { notice('Acercate al micrófono para usarlo 🎙️'); return; }
+        const m = closestCellTo(hit.cells, selfTileLive()) || hit;
+        addMarker(m.x, m.y);
+        if (typeof onOpenMic === 'function') onOpenMic();
+        return;
+      }
+      if (hit && hit.kind === 'arcade') {
+        // sofá vs arcade (0.9.10 closest-wins, 0.10.0 con huellas): la celda tocada manda
+        // si cae en una sola huella; si cae en ambas o en ninguna, gana el sprite más cercano.
+        let seatWins = false;
+        if (seatHit) {
+          const inSeat = seatHit.cells.some(c => c.x === hit.tx && c.y === hit.ty);
+          const inArcade = hit.cells.some(c => c.x === hit.tx && c.y === hit.ty);
+          if (inSeat && !inArcade) seatWins = true;
+          else if (!(inArcade && !inSeat)) {
+            const ap = arcadeScreenOf(hit);
+            const sp = spriteHitPt(seatHit);
+            seatWins = !!(sp && Math.hypot(p.x - sp.x, p.y - sp.y) < Math.hypot(p.x - ap.x, p.y - ap.y));
+          }
+        }
+        if (!seatWins) {
+          if (!nearTo(hit.cells)) { notice('Acercate al arcade para jugar 🕹️'); return; }
+          const m = closestCellTo(hit.cells, selfTileLive()) || hit;
+          addMarker(m.x, m.y);
+          if (typeof onOpenArcade === 'function') onOpenArcade(hit.url || '/games/arcade-demo.html');
           return;
         }
       }
-      // sillas candidatas (0.9.10): se escanean ANTES que los arcades para el closest-wins
-      // de abajo (el reclamo sigue en su rama, después). Gana la MÁS CERCANA al tap.
-      const seats = Array.isArray(world.seats) ? world.seats : [];
-      const seatHitR = Math.max(46, 66 * (camera.getState().zoom / 2));
-      let bestSeat = null, bestSeatDist = Infinity;
-      for (const st of seats) {
-        const sp = seatScreenOf(st);
-        if (!sp) continue;
-        const dd = Math.hypot(p.x - sp.x, p.y - sp.y);
-        if (dd < seatHitR && dd < bestSeatDist) { bestSeat = st; bestSeatDist = dd; }
-      }
-      // arcade: máquinas sobre piso (hit círculo); cada una abre SU juego.
-      // Las máquinas pueden ser adyacentes en la grilla (~36 px en pantalla) — gana la MÁS CERCANA, no la primera.
-      {
-        const hitR = Math.max(46, 66 * (camera.getState().zoom / 2));
-        let best = null, bestDist = Infinity;
-        for (const a of arcadeDecorsOf()) {
-          const s = arcadeScreenOf(a);
-          if (!s) continue;
-          const d = Math.hypot(p.x - s.x, p.y - s.y);
-          if (d < hitR && d < bestDist) { best = a; bestDist = d; }
-        }
-        // si el tap cayó más cerca de una silla que del arcade, la silla gana (empate = arcade, como antes)
-        if (best && !(bestSeat && bestSeatDist < bestDist)) {
-          if (!nearTo(best.x, best.y)) { notice('Acercate al arcade para jugar 🕹️'); return; }
-          addMarker(best.x, best.y);
-          if (typeof onOpenArcade === 'function') onOpenArcade(best.url || '/games/arcade-demo.html');
+      if (seatHit) {
+        // celda tocada (si el pick fue por píxel fuera de la huella, la celda más cercana de ella)
+        const touched = seatHit.cells.some(c => c.x === seatHit.tx && c.y === seatHit.ty)
+          ? { x: seatHit.tx, y: seatHit.ty }
+          : (closestCellTo(seatHit.cells, selfTileLive()) || seatHit);
+        addMarker(touched.x, touched.y);
+        if (selfSeat && seatHit.cells.some(c => c.x === selfSeat.x && c.y === selfSeat.y)) {
+          if (typeof send === 'function') send('seat.stand', {}); // tap en tu sillón = pararse
           return;
         }
-      }
-      // sillas (0.9.10): tocar una silla cercana te sienta desde cualquier lado, sin
-      // embocarle al tile exacto (candidatas escaneadas arriba, antes que los arcades).
-      // El servidor valida la adyacencia real (Chebyshev ≤ 1, los 8 vecinos).
-      if (bestSeat) {
-        addMarker(bestSeat.x, bestSeat.y);
-        if (selfSeat && selfSeat.x === bestSeat.x && selfSeat.y === bestSeat.y) {
-          if (typeof send === 'function') send('seat.stand', {}); // tap en tu silla = pararse
-          return;
-        }
-        if (seatOccupiedByRemote(bestSeat.x, bestSeat.y)) { notice('Ese sillón está ocupado 🪑'); return; }
-        const sl = selfTileLive();
-        if (Math.max(Math.abs(bestSeat.x - sl.x), Math.abs(bestSeat.y - sl.y)) > 1) {
-          notice('Acercate al sillón para sentarte 🪑');
-          return;
-        }
-        if (typeof send === 'function') send('seat.sit', { x: bestSeat.x, y: bestSeat.y });
+        if (typeof send === 'function') send('seat.sit', { x: touched.x, y: touched.y });
         return;
       }
       // La Pared: banda completa donde esté montada (oeste por defecto desde la etapa 12)
@@ -705,29 +806,15 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
   };
   // 0.9.4: la app decide a dónde sale (salón → calle con entrada; calle → creador)
   if (els.exit) els.exit.onclick = () => { if (typeof onExit === 'function') onExit(); else exitFallback(); }; // asignación: idempotente entre mundos
-  // ── asientos: ¿qué sillón hay al alcance? avisa al app para el botón 🪑 ──
-  const seatOccupiedByRemote = (x, y) => {
-    for (const [, r] of remotes) {
-      if (r.seat && r.seat.x === x && r.seat.y === y) return true;
-    }
-    return false;
-  };
-  const nearestSeat = includeOccupied => {
-    const seats = world.seats || [];
-    if (!seats.length) return null;
-    const sx = Math.round(selfPos.x), sy = Math.round(selfPos.y);
-    let best = null, bestD = 99;
-    for (const s of seats) {
-      const d = Math.max(Math.abs(s.x - sx), Math.abs(s.y - sy));
-      if (d > 1 || d >= bestD) continue;
-      if (!includeOccupied && seatOccupiedByRemote(s.x, s.y)) continue;
-      best = s; bestD = d;
-    }
-    return best;
-  };
-  const nearestFreeSeat = () => nearestSeat(false);
+  // ── asientos (0.10.0): sin escaneo ni cercanía; solo se avisa sentado/parado ──
   let lastSeatKey = '__init__';
-  let seatScanAt = 0;
+  const emitSeatState = () => {
+    const st = selfSeat ? { mode: 'stand', seat: { ...selfSeat } } : null;
+    const key = st ? `stand:${st.seat.x},${st.seat.y}` : 'none';
+    if (key === lastSeatKey) return;
+    lastSeatKey = key;
+    try { if (typeof onSeatState === 'function') onSeatState(st); } catch { /* UI opcional */ }
+  };
 
   // ── dibujo del frame ──
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -909,14 +996,14 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
         const p = crowdPos(npc, t);
         if (p.x < -0.5 || p.y < -0.5 || p.x >= world.cols + 0.5 || p.y >= world.rows + 0.5) continue;
         const iso = tileCenter(p.x, p.y);
-        list.push({ kind: 'npc', fy: iso.y + TILE_H * 0.42, px: iso.x, py: iso.y + TILE_H * 0.42, sprite: spriteFor(npc.avatar), phase: npc.phase });
+        list.push({ kind: 'npc', fy: iso.y + TILE_H * 0.42, px: iso.x, py: iso.y + TILE_H * 0.42, tile: { x: p.x, y: p.y }, sprite: spriteFor(npc.avatar), phase: npc.phase });
       }
     }
     const selfAction = activeAction('self');
     const selfSprite = selfSeat
       ? (sitSpriteFor(session.avatar, selfSeat.dir) || avatarSprite())
       : (selfAction ? (actionSpriteFor(session.avatar, selfAction, t) || avatarSprite()) : avatarSprite());
-    list.push({ kind: 'self', fy: self.y, px: self.x, py: self.y, label: (ROLL_BADGE(selfBadge) ? ROLL_BADGE(selfBadge) + ' ' : '') + (session.name || ''), sprite: selfSprite, phase: 0, action: selfAction, seated: !!selfSeat });
+    list.push({ kind: 'self', fy: self.y + (selfSeat ? 0.5 : 0), px: self.x, py: self.y, tile: { x: selfTile.x, y: selfTile.y }, label: (ROLL_BADGE(selfBadge) ? ROLL_BADGE(selfBadge) + ' ' : '') + (session.name || ''), sprite: selfSprite, phase: 0, action: selfAction, seated: !!selfSeat });
     for (const [userId, r] of remotes) {
       const p = remotePos(r, clock());
       if (p.x < -1 || p.y < -1 || p.x >= world.cols + 1 || p.y >= world.rows + 1) continue; // fuera de la sala: no se dibuja
@@ -925,12 +1012,31 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
       const remoteSprite = r.seat
         ? (sitSpriteFor(r.avatar, r.seat.dir) || spriteFor(r.avatar))
         : (remoteAction ? (actionSpriteFor(r.avatar, remoteAction, t) || spriteFor(r.avatar)) : spriteFor(r.avatar));
-      list.push({ kind: 'remote', userId, fy: iso.y + TILE_H * 0.42, px: iso.x, py: iso.y + TILE_H * 0.42, label: (ROLL_BADGE(r.badge) ? ROLL_BADGE(r.badge) + ' ' : '') + r.name, sprite: remoteSprite, phase: phaseOf(userId), tile: p, action: remoteAction, seated: !!r.seat });
+      list.push({ kind: 'remote', userId, fy: iso.y + TILE_H * 0.42 + (r.seat ? 0.5 : 0), px: iso.x, py: iso.y + TILE_H * 0.42, label: (ROLL_BADGE(r.badge) ? ROLL_BADGE(r.badge) + ' ' : '') + r.name, sprite: remoteSprite, phase: phaseOf(userId), tile: p, action: remoteAction, seated: !!r.seat });
     }
-    list.sort((a, b) => a.fy - b.fy);
+    // objetos sorted (0.10.0): misma lista que los avatares (los front van aparte, al final)
+    for (const dd of world.depthDecor || []) {
+      if (dd.mode !== 'sorted') continue;
+      if (dd.x1 < -1 || dd.y1 < -1 || dd.x0 > world.cols || dd.y0 > world.rows) continue; // fuera de sala
+      list.push({ kind: 'decor', rect: dd, sprite: dd.canvas, x: dd.x, y: dd.y, w: dd.w, h: dd.h });
+    }
+    // orden: avatar-avatar por pies (como siempre); avatar-objeto y objeto-objeto por compareDepth/compareRects
+    list.sort((a, b) => {
+      const aD = a.kind === 'decor' ? 1 : 0, bD = b.kind === 'decor' ? 1 : 0;
+      if (aD !== bD) {
+        const c = aD ? compareDepth(b.tile, a.rect) : compareDepth(a.tile, b.rect);
+        return aD ? -c : c; // 1 = el avatar va después (delante)
+      }
+      if (aD) return compareRects(a.rect, b.rect);
+      return a.fy - b.fy;
+    });
     const mode = nameLabelsMode();
     const radius = nameLabelsRadius();
     for (const e of list) {
+      if (e.kind === 'decor') { // objeto sorted: sprite vivo ya tintado, misma posición del horneado
+        if (e.sprite) ctx.drawImage(e.sprite, e.x, e.y, e.w, e.h);
+        continue;
+      }
       if (e.kind === 'npc') {
         const npcSprite = e.sprite;
         // multitud reactiva: suena el DJ → rebotan al ritmo y tiran notitas
@@ -963,6 +1069,12 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
         }
       }
       drawEntityAvatar(e.px, e.py, e.sprite, e.label, labelVisible, e.phase, t, e.action || null, !!e.seated);
+    }
+    // objetos front (0.10.0): después de TODOS los avatares
+    for (const dd of world.depthDecor || []) {
+      if (dd.mode !== 'front') continue;
+      if (dd.x1 < -1 || dd.y1 < -1 || dd.x0 > world.cols || dd.y0 > world.rows) continue;
+      ctx.drawImage(dd.canvas, dd.x, dd.y, dd.w, dd.h);
     }
   };
 
@@ -1060,24 +1172,6 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     if (targetFps < 60 && fpsAcc < 1 / targetFps - 0.004) return;
     fpsAcc = 0;
 
-    // asientos: avisar al app si apareció/desapareció un sillón al alcance (o el propio estado)
-    if (now - seatScanAt > 300) {
-      seatScanAt = now;
-      const near = selfSeat ? null : nearestFreeSeat();
-      const occupiedNear = !selfSeat && !near ? nearestSeat(true) : null;
-      const st = selfSeat
-        ? { mode: 'stand', seat: { ...selfSeat } }
-        : near
-          ? { mode: 'sit', seat: { ...near } }
-          : occupiedNear
-            ? { mode: 'occupied', seat: { ...occupiedNear } }
-            : null;
-      const key = st ? `${st.mode}:${st.seat.x},${st.seat.y}` : 'none';
-      if (key !== lastSeatKey) {
-        lastSeatKey = key;
-        try { if (typeof onSeatState === 'function') onSeatState(st); } catch { /* UI opcional */ }
-      }
-    }
     // cámara: el foco sigue al avatar propio + paneo manual (el servidor define dónde
     // está; el paneo se resetea cuando el avatar se mueve)
     {
@@ -1103,9 +1197,9 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     drawWallMarquee(t);
     drawStrobeFloor(t);
 
-    // capa frontal horneada (objetos con drawInFront): sobre los efectos, bajo las entidades
-    if (world.fg) ctx.drawImage(world.fg, world.bounds.minX, world.bounds.minY, world.bounds.w, world.bounds.h);
-
+    // Los floor viven DENTRO de bg (son planos: alfombras, marcas de piso) y por eso
+    // quedan debajo de las luces/LED/strobes, que los bañan como al resto del piso.
+    // Los sorted/front van en vivo dentro de drawEntities (ordenados / al frente).
     // marcadores de tap + entidades (remotos y propio, ordenados por profundidad)
     drawMarkers(now);
     drawEntities(t);
@@ -1124,7 +1218,7 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     world.grid = rebuilt.grid;
     world.tileMap = rebuilt.tileMap;
     world.bg = rebuilt.bg;
-    world.fg = rebuilt.fg;
+    world.depthDecor = rebuilt.depthDecor;
     world.bgScale = rebuilt.bgScale;
     world.roomName = rebuilt.roomName;
     world.theme = rebuilt.theme;
@@ -1141,6 +1235,7 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     world.arcadeUrl = rebuilt.arcadeUrl;
     world.arcadeDecors = rebuilt.arcadeDecors;
     world.seats = rebuilt.seats;
+    world.seatDecors = rebuilt.seatDecors;
     // si el avatar quedó fuera de la nueva grilla, reaparece en el spawn
     // (el servidor también reconcilia y difunde room.path — esto es la red de seguridad visual)
     if (!selfPath) {
@@ -1215,8 +1310,9 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
         if (m.userId === selfId) {
           if (m.path) selfPath = normalizeMv(m.path);
           if (m.tile) { selfPos.x = m.tile.x; selfPos.y = m.tile.y; }
-          selfSeat = m.seat && Number.isFinite(m.seat.x) ? { x: m.seat.x | 0, y: m.seat.y | 0, dir: ['n', 's', 'e', 'w'].includes(String(m.seat.dir)) ? m.seat.dir : 's' } : null;
+          selfSeat = cleanSeat(m.seat);
           if (selfSeat) { selfPath = null; selfPos.x = selfSeat.x; selfPos.y = selfSeat.y; }
+          emitSeatState();
           continue;
         }
         remotes.set(m.userId, remoteFromMember(m));
@@ -1236,10 +1332,7 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
         if (r) { r.path = mv; r.tile = { x: mv.origin.x, y: mv.origin.y }; }
       }
       if (d.seat !== undefined) { // el servidor manda seat:{...} al sentarse y null al levantarse / caminar
-        const cleanSeat = s => (s && Number.isFinite(s.x) && Number.isFinite(s.y)
-          ? { x: s.x | 0, y: s.y | 0, dir: ['n', 's', 'e', 'w'].includes(String(s.dir)) ? s.dir : 's' }
-          : null);
-        if (d.userId === selfId) selfSeat = cleanSeat(d.seat);
+        if (d.userId === selfId) { selfSeat = cleanSeat(d.seat); emitSeatState(); }
         else { const r = remotes.get(d.userId); if (r) r.seat = cleanSeat(d.seat); }
       }
       return true;
@@ -1318,8 +1411,22 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
     get arcadeTile() { return arcadeTileOf(); },
     arcadeScreen: () => (arcadeTileOf() ? arcadeScreen() : null),
     arcadeDecors: () => arcadeDecorsOf(), // [{x,y,url,spriteId}] — e2e/diagnóstico
-    arcadeScreenAt: (x, y) => arcadeScreenOf({ x, y }),
+    arcadeScreenAt: (x, y) => { // resuelve el spriteId del decor (spriteHitPt lo exige desde el pick-alfa)
+      const a = arcadeDecorsOf().find(d => d.x === x && d.y === y) || arcadeTileOf();
+      return a ? arcadeScreenOf(a) : null;
+    },
     seatScreenAt: (x, y) => seatScreenOf({ x, y }), // tap-to-sit 0.9.10 — e2e/diagnóstico
+    pickAtScreen: (x, y) => { // pick unificado 0.10.0 — e2e/diagnóstico
+      const h = pickDecorAt({ x, y });
+      return h ? { kind: h.kind, x: h.x, y: h.y, spriteId: h.spriteId || null } : null;
+    },
+    tileScreenAt: (x, y) => { const iso = tileCenter(x, y); return camera.worldToScreen(iso.x, iso.y); },
+    tileAtScreen: (x, y) => {
+      const wp = camera.screenToWorld(x, y);
+      const fx = (wp.x / (TILE_W / 2) + wp.y / (TILE_H / 2)) / 2;
+      const fy = (wp.y / (TILE_H / 2) - wp.x / (TILE_W / 2)) / 2;
+      return { x: Math.floor(fx), y: Math.floor(fy) };
+    },
     wallDebug: () => ({
       count: wallMessages.length,
       text: marqueeText(),
@@ -1384,13 +1491,7 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
       const h = Math.abs(baseA.y - topA.y);
       return { a: baseA, b: baseB, w, h };
     },
-    getBoothScreen: () => {
-      if (!isStreet) return null;
-      const b = boothTileOf();
-      if (!b) return null;
-      const iso = tileCenter(b.x + 0.5, b.y + 0.5);
-      return camera.worldToScreen(iso.x, iso.y + TILE_H * 0.45 - 30);
-    },
+    getBoothScreen: () => (isStreet && boothTileOf() ? spriteHitPt(boothTileOf()) : null),
     camera,
     markers,
     remotes,
@@ -1426,6 +1527,7 @@ export async function enterGame({ roomId, session, serverNow, send, onOpenRedeem
   };
   window.__vpp = window.__vpp || {};
   window.__vpp.engine = engine;
+  emitSeatState(); // estado inicial del botón (oculto hasta sentarse)
 
   return () => disposeWorld();
 

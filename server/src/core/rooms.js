@@ -12,6 +12,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+// 0.10.0: la huella vive en client/ (mismo archivo que usa el juego; hermanos en repo/dev/Docker/zip)
+import { footprintCells, blocksCell, seatUnits } from '../../../client/src/core/footprint.js';
 
 const ROOMS = ['street', 'venue'];
 
@@ -171,11 +173,12 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
       const pool = loadPool();
       for (const d of layout.decoration || []) {
         if (!Number.isFinite(d?.x) || !Number.isFinite(d?.y)) continue;
-        if (d.x < 0 || d.y < 0 || d.x >= cols || d.y >= rows) continue;
         const def = pool.get(d.spriteId);
-        const layer = d.layer || def?.layer || 'above_floor';
-        if (layer === 'wall' || layer === 'ceiling') continue; // muro/techo no bloquean piso
-        if (def && def.walkable === false) blocked[d.y * cols + d.x] = 1;
+        if (!blocksCell(def, d)) continue; // única regla de «bloquea» (huella)
+        for (const c of footprintCells(def, d)) {
+          if (c.x < 0 || c.y < 0 || c.x >= cols || c.y >= rows) continue; // fuera de grilla: se ignora
+          blocked[c.y * cols + c.x] = 1;
+        }
       }
     }
     const isWalkable = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows && !blocked[y * cols + x];
@@ -203,6 +206,13 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
   }
 
   // ── movimiento por usuario (en memoria; pos tile se persiste con debounce) ──
+  /** Asiento serializado: celda lógica + centro visual + identidad de la unidad. */
+  const seatPayload = seat => !seat ? null : {
+    x: seat.x, y: seat.y, dir: seat.dir || 's',
+    cx: Number.isFinite(seat.cx) ? seat.cx : seat.x,
+    cy: Number.isFinite(seat.cy) ? seat.cy : seat.y,
+    ax: seat.ax, ay: seat.ay, unit: seat.unit,
+  };
   /** userId -> { origin:{x,y}, tiles:[{x,y}], pathStart, tileMs, lastEntered } */
   const movements = new Map();
   /** userId -> timeout de gracia pendiente de user.left */
@@ -258,7 +268,7 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
       badge: cfg()?.roles?.[session.role]?.badge || null,
       tile: { x: tile.x, y: tile.y },
       path: movementPayload(pathOf(session)),
-      seat: session.seat ? { x: session.seat.x, y: session.seat.y, dir: session.seat.dir || 's' } : null,
+      seat: seatPayload(session.seat),
     };
   };
 
@@ -307,17 +317,71 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
   };
 
   // ── asientos (sillones) ─────────────────────────────
-  const DIRS = new Set(['n', 's', 'e', 'w']);
-  /** Saca a la sesión del sillón a un tile caminable adyacente (preferentemente el del frente). No toca la sala. */
+  const DIR_VEC = { n: [0, -1], e: [1, 0], w: [-1, 0], s: [0, 1] };
+  /** Colocación con seat:true cuya huella contiene (x,y), con sus unidades. null si no hay. */
+  function seatPlacementAt(layout, pool, x, y) {
+    for (const d of layout?.decoration || []) {
+      if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.y) || !d.spriteId) continue;
+      const def = pool.get(d.spriteId);
+      if (!def || def.seat !== true) continue;
+      const cells = footprintCells(def, d);
+      if (!cells.some(c => c.x === x && c.y === y)) continue;
+      const units = seatUnits(def, d);
+      if (!units.length) continue;
+      return { chair: d, def, cells, units, ax: Math.floor(d.x), ay: Math.floor(d.y) };
+    }
+    return null;
+  }
+  /** ¿La unidad está ocupada o reservada por OTRO? (las reservas viejas sin unidad equivalen a la unidad 0 del ancla) */
+  function seatUnitTaken(stage, ax, ay, unit, selfSession) {
+    for (const s of sessions.listStage(stage)) {
+      if (s === selfSession) continue;
+      for (const held of [s.seat, s.pendingSeat]) {
+        if (!held) continue;
+        if (held.unit === undefined) {
+          if (held.x === ax && held.y === ay && unit === 0) return true; // reserva pre-0.10: el ancla era el asiento
+        } else if (held.ax === ax && held.ay === ay && held.unit === unit) return true;
+      }
+    }
+    return false;
+  }
+  /** Anillo alrededor de la huella: vecinos-8 de cada celda menos la huella, orden determinístico. */
+  function footprintRing(cells, ux, uy) {
+    const inside = new Set(cells.map(c => c.x + ',' + c.y));
+    const ring = new Map();
+    for (const c of cells) {
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        const k = (c.x + dx) + ',' + (c.y + dy);
+        if (!inside.has(k) && !ring.has(k)) ring.set(k, { x: c.x + dx, y: c.y + dy });
+      }
+    }
+    return [...ring.values()].sort((a, b) =>
+      (Math.max(Math.abs(a.x - ux), Math.abs(a.y - uy)) - Math.max(Math.abs(b.x - ux), Math.abs(b.y - uy))) ||
+      (a.y - b.y) || (a.x - b.x));
+  }
+  /** Saca a la sesión del sillón: frente de la unidad, resto del anillo, spawn. No toca la sala. */
   function standFromSeat(session, { broadcast = true } = {}) {
     const seat = session.seat;
     if (!seat) return null;
     const stage = session.stage;
     const grid = buildGrid(stage);
     const { x, y } = seat;
-    const pref = seat.dir === 'n' ? [0, -1] : seat.dir === 'e' ? [1, 0] : seat.dir === 'w' ? [-1, 0] : [0, 1];
-    const candidates = [[x + pref[0], y + pref[1]]];
-    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) candidates.push([x + dx, y + dy]);
+    const vec = DIR_VEC[seat.dir] || DIR_VEC.s;
+    let candidates = [[x + vec[0], y + vec[1]]];
+    const layout = grid.layout;
+    const pool = loadPool();
+    const chair = (seat.ax !== undefined && layout)
+      ? (layout.decoration || []).find(d => d && Math.floor(d.x) === seat.ax && Math.floor(d.y) === seat.ay && d.spriteId)
+      : null;
+    const def = chair ? pool.get(chair.spriteId) : null;
+    if (chair && def) {
+      const cells = footprintCells(def, chair);
+      for (const c of footprintRing(cells, x, y)) candidates.push([c.x, c.y]);
+    } else {
+      // reserva vieja o colocación borrada: vecinos de la celda lógica, como antes
+      for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) candidates.push([x + dx, y + dy]);
+    }
     let to = null;
     for (const [nx, ny] of candidates) {
       if (grid.isWalkable(nx, ny)) { to = { x: nx, y: ny }; break; }
@@ -336,51 +400,94 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
     return to;
   }
 
-  /** seat.sit: el avatar está al lado del sillón (o mismo tile) y el sillón existe y está libre. */
+  /** seat.sit: tocar el sofá reserva una unidad y el avatar camina hasta ella. Sin cercanía. */
   function handleSeatSit({ session, send, d }) {
     const stage = session.stage;
+    session.pendingSeat = null; // un nuevo sit cancela la reserva anterior
     const grid = buildGrid(stage);
-    const layout = grid.layout;
-    const pool = loadPool();
-    const chair = (layout?.decoration || []).find(x => x && Number(x.x) === d.x && Number(x.y) === d.y);
-    const def = chair ? pool.get(chair.spriteId) : null;
-    if (!chair || !def || def.seat !== true) {
+    const found = seatPlacementAt(grid.layout, loadPool(), d.x, d.y);
+    if (!found) {
       send('error', { code: 'not_seat', detail: 'Eso no es un asiento' });
       return;
     }
-    const dir = DIRS.has(String(chair.dir || '').toLowerCase()) ? String(chair.dir).toLowerCase() : 's';
-    if (session.seat && session.seat.x === d.x && session.seat.y === d.y) {
-      send('seat.ok', { seat: session.seat }); // ya estaba sentado ahí
+    const { chair, cells, units, ax, ay } = found;
+    // unidad tocada: la que contiene la celda (misma partición que seatUnits)
+    const touched = units.find(u => {
+      const o = u.alongX ? d.x - ax : d.y - ay;
+      return o >= u.a && o <= u.b;
+    }) || units[0];
+    if (session.seat && session.seat.ax === ax && session.seat.ay === ay && session.seat.unit === touched.index) {
+      send('seat.ok', { seat: seatPayload(session.seat) }); // ya estaba sentado ahí
       return;
     }
-    // distancia: al lado (Chebyshev ≤ 1) o sobre el sillón
-    const cur = tileOf(session) || session.pos || null;
-    if (cur && Math.max(Math.abs(cur.x - d.x), Math.abs(cur.y - d.y)) > 1) {
-      send('error', { code: 'too_far', detail: 'Acercate al sillón para sentarte' });
+    // unidad objetivo: la tocada, o la libre más cercana del mismo objeto
+    const ordered = [...units].sort((a, b) =>
+      (Math.max(Math.abs(a.x - d.x), Math.abs(a.y - d.y)) - Math.max(Math.abs(b.x - d.x), Math.abs(b.y - d.y))) ||
+      (a.index - b.index));
+    const target = ordered.find(u => !seatUnitTaken(stage, ax, ay, u.index, session));
+    if (!target) {
+      send('error', { code: 'seat_taken', detail: 'Ese sillón está ocupado' });
       return;
     }
-    // ocupado por otro (conectado)
-    for (const s of sessions.listStage(stage)) {
-      if (s !== session && s.seat && s.seat.x === d.x && s.seat.y === d.y) {
-        send('error', { code: 'seat_taken', detail: 'Ese sillón está ocupado' });
-        return;
-      }
-    }
+    const want = { x: target.x, y: target.y, dir: target.dir, cx: target.cx, cy: target.cy, ax, ay, unit: target.index };
+    session.pendingSeat = { ...want }; // reserva inmediata: dos avatares no van al mismo asiento
     if (session.seat) standFromSeat(session, { broadcast: false }); // estaba sentado en otro sillón
-    const from = tileOf(session) || session.pos || { x: d.x, y: d.y };
+    // celda de aproximación: frente de la unidad primero, luego el anillo por distancia al avatar
+    const vec = DIR_VEC[want.dir] || DIR_VEC.s;
+    const from = moveOrigin(session, grid);
+    const seen = new Set();
+    const approach = [{ x: want.x + vec[0], y: want.y + vec[1] },
+      ...footprintRing(cells, want.x, want.y)
+        .sort((a, b) => (Math.max(Math.abs(a.x - from.x), Math.abs(a.y - from.y)) - Math.max(Math.abs(b.x - from.x), Math.abs(b.y - from.y))))]
+      .filter(c => { const k = c.x + ',' + c.y; if (seen.has(k)) return false; seen.add(k); return grid.isWalkable(c.x, c.y); });
+    const maxLen = clampInt(cfg()?.movement?.maxPathLength, 1, 512, 64);
+    let picked = null, sawFar = false;
+    for (const c of approach) {
+      const res = findPath(grid, from, c, maxLen);
+      if (res.ok) { picked = { cell: c, path: res.path }; break; }
+      if (res.reason === 'too_far') sawFar = true;
+    }
+    if (!picked) {
+      session.pendingSeat = null;
+      send('error', sawFar
+        ? { code: 'too_far', detail: 'El sillón está demasiado lejos' }
+        : { code: 'unreachable', detail: 'No se puede llegar al sillón' });
+      return;
+    }
+    if (from.x === picked.cell.x && from.y === picked.cell.y) {
+      completeSeatSit(session, send); // ya estaba al lado: sentarse de inmediato
+      return;
+    }
+    startPathMove(session, from, picked.path); // misma emisión que move.goto; al llegar, el tick sienta
+  }
+
+  /** Completa un sit reservado: valida que la unidad siga libre y emite lo de siempre. */
+  function completeSeatSit(session, send) {
+    const want = session.pendingSeat;
+    session.pendingSeat = null;
+    const stage = session.stage;
+    if (!want) return;
+    // desde el tick no hay send: se habla directo al socket de la sesión
+    const tell = typeof send === 'function' ? send : ((t, d) => sendTo(session.socket, t, d));
+    if (seatUnitTaken(stage, want.ax, want.ay, want.unit, session)) {
+      tell('error', { code: 'seat_taken', detail: 'Ese sillón está ocupado' }); // al llegar, otro la tomó: quedarse parado
+      return;
+    }
+    const from = tileOf(session) || session.pos || { x: want.x, y: want.y };
     movements.delete(session.userId);
-    session.seat = { x: d.x, y: d.y, dir };
-    session.pos = { x: d.x, y: d.y };
+    session.seat = { ...want };
+    session.pos = { x: want.x, y: want.y };
     sessions.touch();
     sendToRoom(stage, 'room.path', {
-      userId: session.userId, pathOrigin: { x: d.x, y: d.y }, tiles: [], pathStart: now(), tileMs: 0,
-      seat: { x: d.x, y: d.y, dir },
+      userId: session.userId, pathOrigin: { x: want.x, y: want.y }, tiles: [], pathStart: now(), tileMs: 0,
+      seat: seatPayload(session.seat),
     }, from);
-    send('seat.ok', { seat: session.seat });
+    tell('seat.ok', { seat: seatPayload(session.seat) });
   }
 
   /** seat.stand: levantarse del sillón. */
   function handleSeatStand({ session, send }) {
+    session.pendingSeat = null;
     if (!session.seat) { send('seat.ok', { seat: null }); return; }
     standFromSeat(session);
     send('seat.ok', { seat: null });
@@ -394,6 +501,7 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
 
   function handleSocketClose(session) {
     if (!session) return;
+    session.pendingSeat = null; // desconexión: la reserva no sobrevive
     const userId = session.userId;
     const stage = session.stage;
     const graceMs = clampInt(cfg()?.session?.graceMs, 1000, 10 * 60 * 1000, 30000);
@@ -468,7 +576,10 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
           s.pos = { x: committedTile.x, y: committedTile.y };
           sessions.touch();
         }
-        if (done) movements.delete(userId); // positionAt cae a session.pos (último tile)
+        if (done) {
+          movements.delete(userId); // positionAt cae a session.pos (último tile)
+          if (s.pendingSeat) completeSeatSit(s, null); // llegó a la aproximación: sentarse (o seat_taken)
+        }
         break;
       }
     }
@@ -532,6 +643,7 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
     clearGraceTimer(session.userId);
     movements.delete(session.userId);
     session.seat = null; // canje de código / mudanza de sala: nunca viajás sentado
+    session.pendingSeat = null;
     if (oldStage !== newStage) {
       sendToRoom(oldStage, 'user.left', { userId: session.userId, reason: 'left' }, oldTile);
     }
@@ -584,42 +696,54 @@ export function createRoomManager({ getConfig, sessions, clientDir, makeSend, as
     queueBatch(session.stage, 'user.joined', { user: memberPayload(session) }, t, { skipUserId: session.userId });
   }
 
-  /** move.goto: valida y calcula A*; difunde room.path a toda la sala (inmediato). */
-  function handleMoveGoto({ session, send, d }) {
-    const stage = session.stage;
-    if (session.seat) standFromSeat(session); // caminar = levantarse primero
-    const grid = buildGrid(stage);
-    const t = now();
-    const cur = positionAt(session, t);
-    const from = cur
+  /** Origen de un movimiento: tile bajo los pies (o pos guardada). Común a move.goto y seat.sit. */
+  const moveOrigin = (session, grid) => {
+    const cur = positionAt(session, now());
+    return cur
       ? {
           x: Math.min(grid.cols - 1, Math.max(0, Math.floor(cur.x))),
           y: Math.min(grid.rows - 1, Math.max(0, Math.floor(cur.y))),
         }
       : (session.pos || { x: grid.cols >> 1, y: grid.rows >> 1 });
-    const target = { x: d.x, y: d.y };
+  };
+  /** Planifica A* hacia target. Devuelve { grid, from, res } (res.ok / res.reason). */
+  const planPath = (session, target) => {
+    const grid = buildGrid(session.stage);
+    const from = moveOrigin(session, grid);
     const maxLen = clampInt(cfg()?.movement?.maxPathLength, 1, 512, 64);
-    const res = findPath(grid, from, target, maxLen);
+    return { grid, from, res: findPath(grid, from, target, maxLen) };
+  };
+  /** Arranca un movimiento ya validado y difunde room.path (misma emisión que move.goto). */
+  const startPathMove = (session, from, tiles) => {
+    const speed = Number(cfg()?.movement?.tilesPerSecond);
+    const tilesPerSecond = Number.isFinite(speed) && speed > 0 ? Math.min(20, speed) : 3.5;
+    const tileMs = Math.max(20, Math.round(1000 / tilesPerSecond));
+    const pathStart = now() + 60; // margen para que el broadcast llegue antes de arrancar
+    movements.set(session.userId, { origin: { ...from }, tiles, pathStart, tileMs, lastEntered: null });
+    session.pos = { ...from };
+    sessions.touch();
+    sendToRoom(session.stage, 'room.path', {
+      userId: session.userId,
+      pathOrigin: { x: from.x, y: from.y },
+      tiles: tiles.map(p => ({ x: p.x, y: p.y })),
+      pathStart,
+      tileMs,
+      seat: null,
+    }, from);
+  };
+
+  /** move.goto: valida y calcula A*; difunde room.path a toda la sala (inmediato). */
+  function handleMoveGoto({ session, send, d }) {
+    session.pendingSeat = null; // cambiar de destino libera la reserva del asiento
+    if (session.seat) standFromSeat(session); // caminar = levantarse primero
+    const target = { x: d.x, y: d.y };
+    const { from, res } = planPath(session, target);
     if (!res.ok) {
       const code = res.reason === 'too_far' ? 'move_too_far' : 'move_blocked';
       send('error', { code, detail: res.reason === 'too_far' ? 'El destino está demasiado lejos' : 'No se puede caminar ahí' });
       return;
     }
-    const speed = Number(cfg()?.movement?.tilesPerSecond);
-    const tilesPerSecond = Number.isFinite(speed) && speed > 0 ? Math.min(20, speed) : 3.5;
-    const tileMs = Math.max(20, Math.round(1000 / tilesPerSecond));
-    const pathStart = t + 60; // margen para que el broadcast llegue antes de arrancar
-    movements.set(session.userId, { origin: { ...from }, tiles: res.path, pathStart, tileMs, lastEntered: null });
-    session.pos = { ...from };
-    sessions.touch();
-    sendToRoom(stage, 'room.path', {
-      userId: session.userId,
-      pathOrigin: { x: from.x, y: from.y },
-      tiles: res.path.map(p => ({ x: p.x, y: p.y })),
-      pathStart,
-      tileMs,
-      seat: null,
-    }, from);
+    startPathMove(session, from, res.path);
   }
 
   function stats() {

@@ -33,6 +33,7 @@ import { createWallManager } from './core/wall.js';
 import { createAudioManager } from './core/audio.js';
 import { createLegacyApi } from './legacy-http.js';
 import { buildBackup } from './core/backup.js';
+import { isPoolRelayRequest, acceptPoolUpgrade } from './core/poolRelay.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_DIR = path.join(__dirname, '..');
@@ -44,7 +45,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 const STARTED_AT = Date.now();
-const APP_VERSION = '0.9.12'; // 0.9.12: columna de colores rápidos en objetos (estilo paint) + botón Backup (.zip con fecha de todos los .json) · 0.9.10: orden Z + capa frontal en objetos (z/drawInFront) · tap-to-sit desde cualquier lado (closest-wins vs arcades) · PNG chico con alfa en objetos (≤32px, ≤64KB) · placeholder del chat sin el alcance · 0.9.9: ajustes de brillo por objeto (color/expansión/intensidad/difuminado/altura con deslizables en objetos.html) · 0.9.7: brillo por objeto (checkbox «Brilla» en objetos.html, horneado en sala, sin UI en sala; revierte FX 0.9.6) · 0.9.5: proximidad editable (interaction.radius; boletería+pared exceptuados) + pinch mobile robusto · 0.9.4: puerta calle↔salón (salir conserva la entrada; reingreso sin código) · 0.9.3: botón salir + paneo táctil + arcade mobile + proximidad en interactivos · 0.9.1: catálogo de fábrica vacío (sin MP3 ni demo) · estado huérfano se resetea al boot · 0.9.0: reproductor de módulos tracker (libopenmpt/WASM) · subida de MP3 anulada tras flag · POST /admin/uploads/delete
+const APP_VERSION = '0.10.1'; // 0.10.1: fix editor de sala: el preview dibuja los objetos vivos (depthDecor) · 0.10.0: huella + editores + pick unificado + asientos por unidades + profundidad floor/sorted/front (sorted vivo ordenado con avatares) · GRIDOUT en /games · 0.9.13: juegos BLÜTENNACHT + Cyberpool en /games (sin asignar) · relay WS /pool-relay en el mismo puerto · 0.9.12: columna de colores rápidos en objetos (estilo paint) + botón Backup (.zip con fecha de todos los .json) · 0.9.10: orden Z + capa frontal en objetos (z/drawInFront) · tap-to-sit desde cualquier lado (closest-wins vs arcades) · PNG chico con alfa en objetos (≤32px, ≤64KB) · placeholder del chat sin el alcance · 0.9.9: ajustes de brillo por objeto (color/expansión/intensidad/difuminado/altura con deslizables en objetos.html) · 0.9.7: brillo por objeto (checkbox «Brilla» en objetos.html, horneado en sala, sin UI en sala; revierte FX 0.9.6) · 0.9.5: proximidad editable (interaction.radius; boletería+pared exceptuados) + pinch mobile robusto · 0.9.4: puerta calle↔salón (salir conserva la entrada; reingreso sin código) · 0.9.3: botón salir + paneo táctil + DNAVE64 mobile + proximidad en interactivos · 0.9.1: catálogo de fábrica vacío (sin MP3 ni demo) · estado huérfano se resetea al boot · 0.9.0: reproductor de módulos tracker (libopenmpt/WASM) · subida de MP3 anulada tras flag · POST /admin/uploads/delete
 
 // ---------- helpers HTTP ----------
 const MIME = {
@@ -539,7 +540,7 @@ router.register('move.goto', {
   handler: ({ ctx, ws, session, send, d }) => rooms.handleMoveGoto({ session, send, d }),
 });
 
-// ── asientos (sillones): acercarse + click en el botón "🪑 Sentarse" ──
+// ── asientos (sillones): tocar el sofá camina y sienta (0.10.0, sin cercanía ni botón) ──
 router.register('seat.sit', {
   rate: 'move',
   schema: {
@@ -1177,6 +1178,17 @@ wss.on('connection', ws => {
     }
   });
   ws.on('error', () => {});
+});
+
+// 0.9.13: ws aborta con 400 los upgrades a paths ajenos a '/ws', así que el
+// relay del pool (/pool-relay, mismo puerto) se rutea a mano — patrón noServer
+// de la doc de ws: un solo listener decide; /ws sigue idéntico que antes.
+server.removeAllListeners('upgrade');
+server.on('upgrade', (req, sock, head) => {
+  try {
+    if (isPoolRelayRequest(req)) { acceptPoolUpgrade(req, sock); return; }
+  } catch (e) { try { sock.destroy(); } catch {} return; }
+  wss.handleUpgrade(req, sock, head, ws => wss.emit('connection', ws, req));
 });
 
 // heartbeat: ping cada 15 s; dos perdidos → terminate

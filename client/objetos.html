@@ -269,8 +269,26 @@
               <label class="full">Orden Z (mayor = se dibuja encima de otros objetos)
                 <input id="objZ" type="number" min="-99" max="99" step="1" />
               </label>
+              <div class="size-row full">
+                <label>Huella ancho (celdas)
+                  <input id="objFootW" type="number" min="1" max="8" step="1" />
+                </label>
+                <label>Huella alto (celdas)
+                  <input id="objFootH" type="number" min="1" max="8" step="1" />
+                </label>
+              </div>
+              <p class="hint full" id="footHint"></p>
               <label class="check full"><input type="checkbox" id="objFront" /><span>🪟 Al frente (se dibuja sobre brillos, LED y strobes)</span></label>
-              <label class="check full"><input type="checkbox" id="objWalkable" /><span>Se puede pisar (destildado = bloquea su celda)</span></label>
+              <label class="full">Profundidad
+                <select id="objDepth">
+                  <option value="">Automática (por regla)</option>
+                  <option value="floor">🟫 Piso — plano, horneado (alfombras)</option>
+                  <option value="sorted">🧍 Ordenado — se mezcla con avatares</option>
+                  <option value="front">🪟 Al frente — sobre todo</option>
+                </select>
+              </label>
+              <p class="hint full" id="depthHint"></p>
+              <label class="check full"><input type="checkbox" id="objWalkable" /><span>Se puede pisar (destildado = bloquea su huella)</span></label>
               <label class="check full"><input type="checkbox" id="objSeat" /><span>🪑 Es asiento (el avatar puede sentarse encima)</span></label>
               <label class="check full"><input type="checkbox" id="objGlow" /><span>✨ Brilla en la sala (ajustes abajo ↓)</span></label>
 
@@ -382,6 +400,8 @@
    Mismo contrato que consume el juego (pixelSize, objects[] {id,width,height,
    palette,pixels}, layer, walkable). Validación final en el servidor.
    ════════════════════════════════════════════════════════════════ */
+
+import { resolveDepth } from './src/core/depth.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -688,7 +708,12 @@ function syncProps() {
   $('#objHeight').value = def?.height ?? '';
   $('#objLayer').value = def?.layer || 'above_floor';
   $('#objZ').value = Number.isInteger(def?.z) ? def.z : 0;
+  $('#objFootW').value = def?.footprint?.w ?? 1;
+  $('#objFootH').value = def?.footprint?.h ?? 1;
+  syncFootHint(def);
   $('#objFront').checked = def ? def.drawInFront === true : false;
+  $('#objDepth').value = def?.depth || '';
+  syncDepthHint(def);
   const imgMode = !!def?.image;
   $('#objWidth').disabled = imgMode;
   $('#objHeight').disabled = imgMode;
@@ -994,11 +1019,52 @@ $('#objZ').addEventListener('change', e => {
   syncProps();
   markDirty();
 });
+const syncFootHint = def => {
+  const w = Math.min(8, Math.max(1, Math.floor(Number($('#objFootW').value) || 1)));
+  const h = Math.min(8, Math.max(1, Math.floor(Number($('#objFootH').value) || 1)));
+  let sprite = '';
+  if (def && Number.isFinite(def.width) && Number.isFinite(def.height)) {
+    const px = state.pool?.pixelSize ?? 6;
+    const sw = def.image ? def.width : def.width * px;
+    const sh = def.image ? def.height : def.height * px;
+    sprite = ` · sprite ${sw}×${sh} px`;
+  }
+  $('#footHint').textContent = `Pista: un rombo de ${w}×${h} mide ${(w + h) * 32} px de ancho${sprite} (1×1 = default, no se guarda)`;
+};
+const footChanged = () => {
+  const def = selected();
+  if (!def) return;
+  pushUndo();
+  const w = Math.min(8, Math.max(1, Math.floor(Number($('#objFootW').value) || 1)));
+  const h = Math.min(8, Math.max(1, Math.floor(Number($('#objFootH').value) || 1)));
+  if (w === 1 && h === 1) delete def.footprint; else def.footprint = { w, h };
+  syncProps();
+  markDirty();
+};
+$('#objFootW').addEventListener('change', footChanged);
+$('#objFootH').addEventListener('change', footChanged);
 $('#objFront').addEventListener('change', e => {
   const def = selected();
   if (!def) return;
   pushUndo();
   if (e.target.checked) def.drawInFront = true; else delete def.drawInFront;
+  syncDepthHint(def);
+  markDirty();
+});
+const syncDepthHint = def => {
+  if (!def) { $('#depthHint').textContent = ''; return; }
+  const eff = resolveDepth(def, null);
+  $('#depthHint').textContent = def.depth
+    ? `→ efectivo: ${eff} (fijado en el pool)`
+    : `→ efectivo: ${eff} (por regla: ${def.drawInFront === true ? 'drawInFront legado' : def.layer !== 'above_floor' ? 'pared/techo' : def.walkable === false ? 'bloquea = sorted' : 'pisable = floor'})`;
+};
+$('#objDepth').addEventListener('change', e => {
+  const def = selected();
+  if (!def) return;
+  pushUndo();
+  const v = e.target.value;
+  if (v) def.depth = v; else delete def.depth;
+  syncDepthHint(def);
   markDirty();
 });
 $('#objWalkable').addEventListener('change', e => {

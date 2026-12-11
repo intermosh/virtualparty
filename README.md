@@ -1,6 +1,6 @@
 # 🪩 Ciberdelia
 
-Salón virtual 2D estilo Habbo para conciertos y fiestas en vivo: salón para hasta
+Salón virtual 2D estilo isometrico para conciertos y fiestas en vivo: salón para hasta
 **150 personas** (y 300 en la calle), entrada con código de ingreso, movimiento
 point-and-click, música sincronizada ("radio en vivo") y todo el arte/layout editable
 por JSON — sin recompilar nada.
@@ -46,11 +46,3 @@ Abrí http://localhost:3000 — `/healthz` debe responder `{"ok":true,...}`.
 El primer arranque siembra salas, pool de objetos, personajes y config de fábrica
 (desde `client/assets/`). Borrar `STORAGE_DIR` equivale a volver a fábrica.
 
-## 🐳 Docker
-
-```sh
-docker build -t ciberdelia .
-docker run -p 3000:3000 -e ADMIN_TOKEN=<token-largo> -v ciberdelia-data:/data ciberdelia
-```
-
-El estado vive en el volumen `/data` (`STORAGE_DIR=/data` ya viene en la imagen).
